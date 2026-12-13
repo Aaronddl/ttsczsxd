@@ -117,9 +117,9 @@
       stats: { firepower: 82, mobility: 62, defense: 70 },
       skills: [
         { id: "repair", name: "自维修", icon: "i-repair", kind: "repair", cd: 0, cdStep: 0, desc: "启动纳米维修，每秒恢复生命值；维修期间无法使用武器，再次按下停止。", detail: () => "每秒恢复 10 点生命 · 维修期间无法开火 · 冷却 0 秒" },
-        { id: "agent", name: "代理", icon: "i-drone", kind: "agent", cd: 45, cdStep: 1.4, desc: "释放悬浮无人机，自动攻击距离最近的感染者，持续 30 秒后销毁并进入冷却。", detail: (lv) => `持续 30 秒 · 射速 10 发/秒 · 单发 15 伤害 · 冷却 ${(45 - (lv - 1) * 1.4).toFixed(1)} 秒` }
+        { id: "agent", name: "代理", icon: "i-drone", kind: "agent", cd: 50, cdStep: 0, desc: "释放悬浮无人机，自动攻击距离最近的感染者，持续 27 秒后销毁并进入冷却。", detail: () => "持续 27 秒 · 射速 100 发/秒 · 单发 1 伤害 · 冷却 50 秒" }
       ],
-      ult: { name: "E13协议", icon: "i-laser", kind: "laser", desc: "解除武器限制，向准心方向发射粗激光，持续灼烧路径上的感染者。", detail: () => "持续 7 秒 · 每秒 30 伤害 · 期间无法使用武器" }
+      ult: { name: "E13协议", icon: "i-laser", kind: "laser", desc: "解除武器限制，向准心方向发射粗激光，持续灼烧路径上的感染者。", detail: () => "持续 10 秒 · 每秒 100 伤害 · 期间无法使用武器" }
     }
   ];
 

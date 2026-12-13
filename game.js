@@ -2019,8 +2019,8 @@
       Sound.skill("nova");
     } else if (kind === "blink") {
       const maxDist = 250 + lv * 22;
-      let dx = pWorld.x - p.x;
-      let dy = pWorld.y - p.y;
+      let dx = aimPoint.x - p.x;
+      let dy = aimPoint.y - p.y;
       const d = Math.hypot(dx, dy) || 1;
       const move = Math.min(maxDist, d);
       const oldX = p.x;
@@ -2127,12 +2127,12 @@
       addFeed("<b>自维修</b> 已启动 · 维修期间无法使用武器");
       Sound.skill("barrier");
     } else if (kind === "agent") {
-      p.droneTimer = 30;
-      p.droneFireCd = 0.2;
+      p.droneTimer = 27;
+      p.droneFireCd = 0;
       p.dronePhase = 0;
       p.droneX = p.x + 30;
       p.droneY = p.y - 28;
-      p.skillCooldowns[1] = 30;
+      p.skillCooldowns[1] = 27;
       addRing(sim, p.x, p.y - 20, "rgba(143, 226, 255, 0.55)", 42, 0.5, 2);
       for (let i = 0; i < 12; i++) {
         addParticle(sim, {
@@ -2240,7 +2240,7 @@
     } else if (kind === "laser") {
       const aimPoint = getAimPoint(sim);
       p.angle = Math.atan2(aimPoint.y - p.y, aimPoint.x - p.x);
-      p.laserTimer = 7;
+      p.laserTimer = 10;
       p.laserTick = 0;
       p.repairing = false;
       addScreenFlash(sim, "rgba(127, 214, 255, 0.22)", 0.45);
@@ -2552,40 +2552,46 @@
       p.droneY = p.y - 30 + Math.sin(p.dronePhase * 3.4) * 5;
       p.droneFireCd -= dt;
       const droneTarget = nearestEnemy(sim, p.droneX, p.droneY, 580);
-      if (droneTarget && p.droneFireCd <= 0) {
-        p.droneFireCd = 0.1;
-        const a = Math.atan2(droneTarget.y - p.droneY, droneTarget.x - p.droneX);
-        sim.bullets.push({
-          x: p.droneX,
-          y: p.droneY,
-          px: p.droneX,
-          py: p.droneY,
-          vx: Math.cos(a) * 1500,
-          vy: Math.sin(a) * 1500,
-          speed: 1500,
-          damage: 15,
-          pierce: 0,
-          knock: 3,
-          life: 0.62,
-          maxLife: 0.62,
-          width: 1.5,
-          color: "#8fe2ff",
-          noText: true,
-          hitIds: [],
-          dead: false,
-          fromPlayer: true
-        });
-        if (settings.particles) {
-          addParticle(sim, {
-            x: p.droneX + Math.cos(a) * 10,
-            y: p.droneY + Math.sin(a) * 10,
-            vx: Math.cos(a) * rand(60, 150) + rand(-20, 20),
-            vy: Math.sin(a) * rand(60, 150) + rand(-20, 20),
-            life: rand(0.08, 0.2),
-            size: rand(1, 2.4),
-            color: "rgba(176, 236, 255, 0.85)",
-            type: "spark"
+      if (!droneTarget) {
+        if (p.droneFireCd < 0) p.droneFireCd = 0;
+      } else {
+        let shots = 0;
+        while (p.droneFireCd <= 0 && shots < 4) {
+          p.droneFireCd += 0.01;
+          shots++;
+          const a = Math.atan2(droneTarget.y - p.droneY, droneTarget.x - p.droneX);
+          sim.bullets.push({
+            x: p.droneX,
+            y: p.droneY,
+            px: p.droneX,
+            py: p.droneY,
+            vx: Math.cos(a) * 1500,
+            vy: Math.sin(a) * 1500,
+            speed: 1500,
+            damage: 1,
+            pierce: 0,
+            knock: 3,
+            life: 0.62,
+            maxLife: 0.62,
+            width: 1.5,
+            color: "#8fe2ff",
+            noText: true,
+            hitIds: [],
+            dead: false,
+            fromPlayer: true
           });
+          if (settings.particles) {
+            addParticle(sim, {
+              x: p.droneX + Math.cos(a) * 10,
+              y: p.droneY + Math.sin(a) * 10,
+              vx: Math.cos(a) * rand(60, 150) + rand(-20, 20),
+              vy: Math.sin(a) * rand(60, 150) + rand(-20, 20),
+              life: rand(0.08, 0.2),
+              size: rand(1, 2.4),
+              color: "rgba(176, 236, 255, 0.85)",
+              type: "spark"
+            });
+          }
         }
       }
       if (p.droneTimer <= 0) {
@@ -2606,11 +2612,11 @@
       const ex = p.x + Math.cos(p.angle) * range;
       const ey = p.y + Math.sin(p.angle) * range;
       if (p.laserTick <= 0) {
-        p.laserTick = 0.2;
+        p.laserTick = 0.1;
         for (const e of sim.enemies) {
           if (e.dead) continue;
           if (distPointToSegment(e.x, e.y, p.x, p.y, ex, ey) <= e.r + 16) {
-            damageEnemy(sim, e, 6, { silent: true, noText: true });
+            damageEnemy(sim, e, 10, { silent: true, noText: true });
             if (settings.particles && Math.random() < 0.45) {
               addParticle(sim, {
                 x: e.x + rand(-e.r * 0.4, e.r * 0.4),

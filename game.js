@@ -233,6 +233,7 @@
 
   function skillCooldown(hero, index, level) {
     const s = hero.skills[index];
+    if (!s.cd) return 0;
     return Math.max(3.2, s.cd - (level - 1) * (s.cdStep || 0.7));
   }
 
@@ -644,6 +645,15 @@
       fortressPulse: 0,
       backlashTimer: 0,
       blackShieldTimer: 0,
+      repairing: false,
+      repairTick: 0,
+      droneTimer: 0,
+      droneFireCd: 0,
+      dronePhase: 0,
+      droneX: 0,
+      droneY: 0,
+      laserTimer: 0,
+      laserTick: 0,
       rollTimer: 0,
       rollVX: 0,
       rollVY: 0,
@@ -832,6 +842,9 @@
     p.skillCooldowns[1] = 0;
     p.backlashTimer = 0;
     p.blackShieldTimer = 0;
+    p.repairing = false;
+    p.droneTimer = 0;
+    p.laserTimer = 0;
 
     el.hudPrep.classList.add("hidden");
     el.prepOverlay.classList.add("hidden");
@@ -884,6 +897,9 @@
     r.sim.player.focusTimer = 0;
     r.sim.player.backlashTimer = 0;
     r.sim.player.blackShieldTimer = 0;
+    r.sim.player.repairing = false;
+    r.sim.player.droneTimer = 0;
+    r.sim.player.laserTimer = 0;
     refillAmmo(r.sim);
     vacuumPickups(r.sim);
     mouse.down = false;
@@ -1094,6 +1110,9 @@
     const p = run.sim.player;
     p.dead = true;
     p.hp = 0;
+    p.repairing = false;
+    p.droneTimer = 0;
+    p.laserTimer = 0;
     run.phase = "dying";
     run.deathTimer = 1.15;
     mouse.down = false;
@@ -1719,7 +1738,7 @@
 
   function startReload(sim) {
     const p = sim.player;
-    if (p.reloadTimer > 0 || p.stormTimer > 0) return;
+    if (p.reloadTimer > 0 || p.stormTimer > 0 || p.repairing || p.laserTimer > 0) return;
     const w = WEAPONS[p.weaponId];
     const ws = p.weaponStates[p.weaponId];
     if (!ws || ws.ammo >= w.mag || ws.reserve <= 0) return;
@@ -1742,6 +1761,7 @@
   function tryFire(sim) {
     const p = sim.player;
     if (p.dead || p.reloadTimer > 0 || p.fireCooldown > 0) return;
+    if (p.repairing || p.laserTimer > 0) return;
     const w = WEAPONS[p.weaponId];
     const ws = p.weaponStates[p.weaponId];
     if (!ws) return;
@@ -1869,6 +1889,21 @@
     const hero = run.hero;
     const def = hero.skills[index];
     const lv = p.skillLevels[index];
+    if (def.kind === "repair" && p.repairing) {
+      p.repairing = false;
+      addFeed("<b>自维修</b> 已停止");
+      Sound.click();
+      updateHud(true);
+      return;
+    }
+    if (def.kind === "agent" && p.droneTimer > 0) {
+      Sound.error();
+      return;
+    }
+    if (def.kind === "repair" && p.laserTimer > 0) {
+      Sound.error();
+      return;
+    }
     if (p.skillCooldowns[index] > 0) {
       Sound.error();
       return;
@@ -2067,6 +2102,52 @@
       }
       addFeed("<b>反噬</b> 已激活 · 10 秒内反弹 120% 伤害");
       Sound.skill("barrier");
+    } else if (kind === "repair") {
+      if (p.hp >= p.maxHp) {
+        addFeed("<b>自维修</b> · 生命值已满");
+        Sound.click();
+        updateHud(true);
+        return;
+      }
+      p.repairing = true;
+      p.repairTick = 0;
+      addRing(sim, p.x, p.y, "rgba(126, 240, 214, 0.6)", 46, 0.45, 2);
+      for (let i = 0; i < 14; i++) {
+        addParticle(sim, {
+          x: p.x + rand(-18, 18),
+          y: p.y + rand(-18, 18),
+          vx: rand(-20, 20),
+          vy: rand(-60, -15),
+          life: rand(0.3, 0.7),
+          size: rand(1, 3),
+          color: "rgba(150, 255, 220, 0.8)",
+          type: "spark"
+        });
+      }
+      addFeed("<b>自维修</b> 已启动 · 维修期间无法使用武器");
+      Sound.skill("barrier");
+    } else if (kind === "agent") {
+      p.droneTimer = 30;
+      p.droneFireCd = 0.2;
+      p.dronePhase = 0;
+      p.droneX = p.x + 30;
+      p.droneY = p.y - 28;
+      p.skillCooldowns[1] = 30;
+      addRing(sim, p.x, p.y - 20, "rgba(143, 226, 255, 0.55)", 42, 0.5, 2);
+      for (let i = 0; i < 12; i++) {
+        addParticle(sim, {
+          x: p.x + rand(-16, 16),
+          y: p.y - 20 + rand(-16, 16),
+          vx: rand(-40, 40),
+          vy: rand(-70, -20),
+          life: rand(0.25, 0.6),
+          size: rand(1, 2.8),
+          color: "rgba(160, 230, 255, 0.8)",
+          type: "spark"
+        });
+      }
+      addFeed("<b>代理</b> 无人机已部署 · 持续 30 秒");
+      Sound.skill("focus");
     }
     updateHud(true);
   }
@@ -2156,6 +2237,28 @@
         });
       }
       addFeed("<b>黑盾</b> 展开 · 阻挡一切侵入");
+    } else if (kind === "laser") {
+      const aimPoint = getAimPoint(sim);
+      p.angle = Math.atan2(aimPoint.y - p.y, aimPoint.x - p.x);
+      p.laserTimer = 7;
+      p.laserTick = 0;
+      p.repairing = false;
+      addScreenFlash(sim, "rgba(127, 214, 255, 0.22)", 0.45);
+      addRing(sim, p.x, p.y, "rgba(150, 230, 255, 0.7)", 78, 0.7, 3);
+      for (let i = 0; i < 44; i++) {
+        const a = p.angle + rand(-0.5, 0.5);
+        addParticle(sim, {
+          x: p.x + Math.cos(p.angle) * rand(10, 30),
+          y: p.y + Math.sin(p.angle) * rand(10, 30),
+          vx: Math.cos(a) * rand(90, 300),
+          vy: Math.sin(a) * rand(90, 300),
+          life: rand(0.2, 0.6),
+          size: rand(1, 3.6),
+          color: "rgba(180, 240, 255, 0.85)",
+          type: "spark"
+        });
+      }
+      addFeed("<b>E13协议</b> 激光武器已解锁 · 7 秒");
     }
     Sound.ult();
     addShake(sim, 10);
@@ -2355,6 +2458,14 @@
     return best;
   }
 
+  function distPointToSegment(px, py, x1, y1, x2, y2) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const lenSq = dx * dx + dy * dy;
+    const t = lenSq > 0 ? clamp(((px - x1) * dx + (py - y1) * dy) / lenSq, 0, 1) : 0;
+    return Math.hypot(px - (x1 + dx * t), py - (y1 + dy * t));
+  }
+
   function aimAssistTarget(sim, p, aimAngle, cone, maxDist) {
     let best = null;
     let bestScore = Infinity;
@@ -2406,6 +2517,131 @@
     p.blackShieldTimer = Math.max(0, p.blackShieldTimer - dt);
     p.shieldTimer = Math.max(0, p.shieldTimer - dt);
     if (p.shieldTimer <= 0) p.shield = 0;
+
+    if (p.repairing) {
+      p.hp = Math.min(p.maxHp, p.hp + 10 * dt);
+      p.repairTick -= dt;
+      if (p.repairTick <= 0) {
+        p.repairTick = 0.22;
+        if (settings.particles) {
+          for (let i = 0; i < 2; i++) {
+            addParticle(sim, {
+              x: p.x + rand(-16, 16),
+              y: p.y + rand(-16, 16),
+              vx: rand(-16, 16),
+              vy: rand(-55, -18),
+              life: rand(0.25, 0.55),
+              size: rand(0.8, 2.4),
+              color: "rgba(150, 255, 220, 0.75)",
+              type: "spark"
+            });
+          }
+        }
+      }
+      if (p.hp >= p.maxHp) {
+        p.repairing = false;
+        addRing(sim, p.x, p.y, "rgba(150, 255, 220, 0.55)", 50, 0.4, 2);
+        addFeed("<b>自维修</b> 完成 · 生命值已满");
+      }
+    }
+
+    if (p.droneTimer > 0) {
+      p.droneTimer = Math.max(0, p.droneTimer - dt);
+      p.dronePhase += dt;
+      p.droneX = p.x + Math.cos(p.dronePhase * 1.7) * 34;
+      p.droneY = p.y - 30 + Math.sin(p.dronePhase * 3.4) * 5;
+      p.droneFireCd -= dt;
+      const droneTarget = nearestEnemy(sim, p.droneX, p.droneY, 580);
+      if (droneTarget && p.droneFireCd <= 0) {
+        p.droneFireCd = 0.1;
+        const a = Math.atan2(droneTarget.y - p.droneY, droneTarget.x - p.droneX);
+        sim.bullets.push({
+          x: p.droneX,
+          y: p.droneY,
+          px: p.droneX,
+          py: p.droneY,
+          vx: Math.cos(a) * 1500,
+          vy: Math.sin(a) * 1500,
+          speed: 1500,
+          damage: 15,
+          pierce: 0,
+          knock: 3,
+          life: 0.62,
+          maxLife: 0.62,
+          width: 1.5,
+          color: "#8fe2ff",
+          noText: true,
+          hitIds: [],
+          dead: false,
+          fromPlayer: true
+        });
+        if (settings.particles) {
+          addParticle(sim, {
+            x: p.droneX + Math.cos(a) * 10,
+            y: p.droneY + Math.sin(a) * 10,
+            vx: Math.cos(a) * rand(60, 150) + rand(-20, 20),
+            vy: Math.sin(a) * rand(60, 150) + rand(-20, 20),
+            life: rand(0.08, 0.2),
+            size: rand(1, 2.4),
+            color: "rgba(176, 236, 255, 0.85)",
+            type: "spark"
+          });
+        }
+      }
+      if (p.droneTimer <= 0) {
+        p.droneTimer = 0;
+        p.skillCooldowns[1] = skillCooldown(sim.hero, 1, p.skillLevels[1]);
+        addRing(sim, p.droneX, p.droneY, "rgba(143, 226, 255, 0.6)", 36, 0.4, 2);
+        addFeed("<b>代理</b> 无人机已销毁 · 技能进入冷却");
+        Sound.skill("barrier");
+      } else {
+        p.skillCooldowns[1] = p.droneTimer;
+      }
+    }
+
+    if (p.laserTimer > 0) {
+      p.laserTimer = Math.max(0, p.laserTimer - dt);
+      p.laserTick -= dt;
+      const range = 980;
+      const ex = p.x + Math.cos(p.angle) * range;
+      const ey = p.y + Math.sin(p.angle) * range;
+      if (p.laserTick <= 0) {
+        p.laserTick = 0.2;
+        for (const e of sim.enemies) {
+          if (e.dead) continue;
+          if (distPointToSegment(e.x, e.y, p.x, p.y, ex, ey) <= e.r + 16) {
+            damageEnemy(sim, e, 6, { silent: true, noText: true });
+            if (settings.particles && Math.random() < 0.45) {
+              addParticle(sim, {
+                x: e.x + rand(-e.r * 0.4, e.r * 0.4),
+                y: e.y + rand(-e.r * 0.4, e.r * 0.4),
+                vx: rand(-90, 90),
+                vy: rand(-90, 90),
+                life: rand(0.12, 0.3),
+                size: rand(1, 3),
+                color: "rgba(200, 246, 255, 0.9)",
+                type: "spark"
+              });
+            }
+          }
+        }
+        addShake(sim, 0.8);
+      }
+      if (settings.particles && Math.random() < 0.4) {
+        const d = rand(50, range);
+        addParticle(sim, {
+          x: p.x + Math.cos(p.angle) * d + rand(-12, 12),
+          y: p.y + Math.sin(p.angle) * d + rand(-12, 12),
+          vx: Math.cos(p.angle) * rand(160, 360),
+          vy: Math.sin(p.angle) * rand(160, 360),
+          life: rand(0.1, 0.26),
+          size: rand(1, 3),
+          color: "rgba(190, 242, 255, 0.7)",
+          type: "spark"
+        });
+      }
+      if (p.laserTimer <= 0) addFeed("<b>E13协议</b> 激光已终止");
+    }
 
     if (p.fortressTimer > 0) {
       p.fortressTimer = Math.max(0, p.fortressTimer - dt);
@@ -3017,7 +3253,8 @@
             damageEnemy(sim, e, b.damage, {
               knock: b.knock,
               knockAngle: Math.atan2(b.vy, b.vx),
-              color: b.color
+              color: b.color,
+              noText: b.noText
             });
             b.pierce--;
             if (settings.particles) {
@@ -3264,6 +3501,17 @@
       skin: "#b3a3c6",
       boot: "#191724",
       pack: "#322d48"
+    },
+    e13: {
+      coat: "#4a6070",
+      coatDark: "#283743",
+      sleeve: "#374957",
+      trim: "#6fb7d9",
+      trimDark: "#3f7d97",
+      head: "#24313b",
+      skin: "#a9c3d1",
+      boot: "#18222a",
+      pack: "#31404c"
     }
   };
 
@@ -3847,6 +4095,25 @@
       g.stroke();
     }
 
+    if (p.repairing) {
+      const pulse = 0.72 + Math.sin(sim.time * 9) * 0.22;
+      g.strokeStyle = `rgba(126, 240, 214, ${0.5 * pulse})`;
+      g.lineWidth = 1.5;
+      for (let i = 0; i < 3; i++) {
+        const a = sim.time * 3.1 + (i / 3) * TAU;
+        g.beginPath();
+        g.arc(ox, oy, 30 + i * 4.5, a, a + 1.4);
+        g.stroke();
+      }
+      const rg = g.createRadialGradient(ox, oy, 8, ox, oy, 42);
+      rg.addColorStop(0, "rgba(130, 255, 216, 0.16)");
+      rg.addColorStop(1, "rgba(130, 255, 216, 0)");
+      g.fillStyle = rg;
+      g.beginPath();
+      g.arc(ox, oy, 42, 0, TAU);
+      g.fill();
+    }
+
     if (p.backlashTimer > 0) {
       const pulse = 0.72 + Math.sin(sim.time * 7) * 0.2;
       g.strokeStyle = `rgba(190, 160, 255, ${0.5 * pulse})`;
@@ -3951,7 +4218,7 @@
     g.globalAlpha = flicker;
 
     const stride = p.moving ? Math.sin(p.walkTime) * 2.6 : 0;
-    const look2 = sim.hero.id === "bastion" ? 1.12 : sim.hero.id === "frost" ? 0.94 : sim.hero.id === "darkiron" ? 1.06 : 1;
+    const look2 = sim.hero.id === "bastion" ? 1.12 : sim.hero.id === "frost" ? 0.94 : sim.hero.id === "darkiron" ? 1.06 : sim.hero.id === "e13" ? 1.04 : 1;
 
     g.fillStyle = look.coatDark;
     if (sim.hero.id === "raider") {
@@ -4078,6 +4345,18 @@
       g.fill();
       g.fillStyle = look.trim;
       g.fillRect(10.3, -2.8, 1.2, 5.6);
+    } else if (sim.hero.id === "e13") {
+      g.fillStyle = "#101820";
+      roundRectPath(g, 7.6, -5.6, 4.6, 11.2, 2.2);
+      g.fill();
+      g.fillStyle = "#dff6ff";
+      g.fillRect(10.2, -4.4, 1.4, 8.8);
+      g.globalAlpha = flicker * 0.6;
+      g.strokeStyle = look.trim;
+      g.lineWidth = 0.8;
+      g.beginPath();
+      g.arc(4, 0, 9.6, -1.7, 1.7);
+      g.stroke();
     } else {
       g.fillStyle = "#1c2725";
       roundRectPath(g, 8, -5, 3.6, 10, 1.8);
@@ -4602,6 +4881,135 @@
     }
   }
 
+  function drawDrone(sim) {
+    const p = sim.player;
+    if (!p || p.droneTimer <= 0 || p.dead) return;
+    const x = p.droneX;
+    const y = p.droneY;
+    const bob = Math.sin(sim.time * 6) * 1.8;
+
+    ctx.fillStyle = "rgba(35, 48, 40, 0.3)";
+    ctx.beginPath();
+    ctx.ellipse(x + 3, y + 18, 12, 4.5, 0, 0, TAU);
+    ctx.fill();
+
+    ctx.save();
+    ctx.translate(x, y + bob);
+    ctx.lineCap = "round";
+
+    ctx.strokeStyle = "#2c3b46";
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(-5, -5);
+    ctx.lineTo(-12, -12);
+    ctx.moveTo(5, -5);
+    ctx.lineTo(12, -12);
+    ctx.moveTo(-5, 5);
+    ctx.lineTo(-12, 12);
+    ctx.moveTo(5, 5);
+    ctx.lineTo(12, 12);
+    ctx.stroke();
+
+    for (const [rx, ry] of [[-12, -12], [12, -12], [-12, 12], [12, 12]]) {
+      ctx.strokeStyle = "rgba(143, 226, 255, 0.55)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.ellipse(rx, ry, 6, 2, sim.time * 12, 0, TAU);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(210, 246, 255, 0.8)";
+      ctx.beginPath();
+      ctx.moveTo(rx - 6.5, ry);
+      ctx.lineTo(rx + 6.5, ry);
+      ctx.stroke();
+    }
+
+    const bodyGrad = ctx.createLinearGradient(0, -7, 0, 8);
+    bodyGrad.addColorStop(0, "#5f8598");
+    bodyGrad.addColorStop(1, "#263743");
+    ctx.fillStyle = bodyGrad;
+    roundRectPath(ctx, -7, -6, 14, 12, 3.5);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(143, 226, 255, 0.9)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.fillStyle = "#e8fbff";
+    ctx.beginPath();
+    ctx.arc(0, 0, 2.2, 0, TAU);
+    ctx.fill();
+    const glow = ctx.createRadialGradient(0, 0, 1, 0, 0, 14);
+    glow.addColorStop(0, "rgba(143, 226, 255, 0.45)");
+    glow.addColorStop(1, "rgba(143, 226, 255, 0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, 14, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawLaserBeam(sim) {
+    const p = sim.player;
+    if (!p || p.laserTimer <= 0 || p.dead) return;
+    const a = p.angle;
+    const range = 980;
+    const sx = p.x + Math.cos(a) * 20;
+    const sy = p.y + Math.sin(a) * 20;
+    const ex = p.x + Math.cos(a) * range;
+    const ey = p.y + Math.sin(a) * range;
+    const flicker = 0.86 + Math.sin(sim.time * 42) * 0.1 + Math.sin(sim.time * 97) * 0.04;
+
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.globalCompositeOperation = "lighter";
+
+    ctx.strokeStyle = `rgba(96, 190, 255, ${0.14 * flicker})`;
+    ctx.lineWidth = 44;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+
+    ctx.strokeStyle = `rgba(126, 214, 255, ${0.3 * flicker})`;
+    ctx.lineWidth = 24;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+
+    ctx.strokeStyle = `rgba(190, 242, 255, ${0.55 * flicker})`;
+    ctx.lineWidth = 12;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+
+    ctx.strokeStyle = `rgba(246, 254, 255, ${0.95 * flicker})`;
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+
+    const originGlow = ctx.createRadialGradient(sx, sy, 0, sx, sy, 46);
+    originGlow.addColorStop(0, `rgba(240, 252, 255, ${0.9 * flicker})`);
+    originGlow.addColorStop(0.4, `rgba(140, 224, 255, ${0.35 * flicker})`);
+    originGlow.addColorStop(1, "rgba(140, 224, 255, 0)");
+    ctx.fillStyle = originGlow;
+    ctx.beginPath();
+    ctx.arc(sx, sy, 46, 0, TAU);
+    ctx.fill();
+
+    const endGlow = ctx.createRadialGradient(ex, ey, 0, ex, ey, 28);
+    endGlow.addColorStop(0, `rgba(240, 252, 255, ${0.8 * flicker})`);
+    endGlow.addColorStop(1, "rgba(140, 224, 255, 0)");
+    ctx.fillStyle = endGlow;
+    ctx.beginPath();
+    ctx.arc(ex, ey, 28, 0, TAU);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
   function drawThreatMarkers(sim) {
     if (!run || App.view !== "run" || !sim || sim.demo) return;
     if (run.phase !== "combat" && run.phase !== "dying") return;
@@ -4748,6 +5156,8 @@
     drawDecoys(sim);
     drawCacti(sim);
     drawWorldActors(sim);
+    drawDrone(sim);
+    drawLaserBeam(sim);
     drawProjectiles(sim);
     drawShockwaves(sim);
     drawBullets(sim);
@@ -5408,10 +5818,123 @@
 </svg>`;
   }
 
+  function e13Portrait() {
+    return `
+<svg viewBox="0 0 340 400" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+  <defs>
+    <radialGradient id="e13-halo" cx="50%" cy="42%" r="60%">
+      <stop offset="0%" stop-color="#6fb7d9" stop-opacity=".34"/>
+      <stop offset="55%" stop-color="#6fb7d9" stop-opacity=".08"/>
+      <stop offset="100%" stop-color="#6fb7d9" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="e13-armor" x1=".15" y1="0" x2=".85" y2="1">
+      <stop offset="0" stop-color="#6d8798"/>
+      <stop offset=".55" stop-color="#3c5261"/>
+      <stop offset="1" stop-color="#1d2b34"/>
+    </linearGradient>
+    <linearGradient id="e13-plate" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8fb3c4"/>
+      <stop offset="1" stop-color="#47626f"/>
+    </linearGradient>
+    <linearGradient id="e13-visor" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#f2fdff"/>
+      <stop offset=".5" stop-color="#7fd6ff"/>
+      <stop offset="1" stop-color="#2f7ea3"/>
+    </linearGradient>
+    <radialGradient id="e13-core" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#f2fdff" stop-opacity=".95"/>
+      <stop offset=".45" stop-color="#7fd6ff" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#2f9fd6" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <circle cx="170" cy="168" r="140" fill="url(#e13-halo)"/>
+  <g fill="#6fb7d9" opacity=".22">
+    <path d="M170 30 L250 76 L250 170 L170 216 L90 170 L90 76Z" opacity=".4"/>
+    <path d="M170 48 L234 86 L234 160 L170 198 L106 160 L106 86Z" opacity=".5"/>
+  </g>
+  <g fill="#6fb7d9" opacity=".35">
+    <rect x="166" y="16" width="4" height="16"/>
+    <rect x="30" y="176" width="14" height="1.4"/>
+    <rect x="294" y="142" width="14" height="1.4"/>
+    <path d="M262 62 l8 8 -8 8 -8 -8Z"/>
+    <circle cx="300" cy="286" r="2"/>
+    <circle cx="42" cy="310" r="1.6"/>
+  </g>
+  <path d="M0 336 Q82 292 150 314 T340 300 L340 400 L0 400Z" fill="#131b21" opacity=".6"/>
+  <path d="M48 400 C50 322 76 274 116 256 L224 256 C264 274 290 322 292 400Z" fill="url(#e13-armor)"/>
+  <path d="M96 258 C60 264 40 292 36 344 L74 360 C78 312 92 282 120 268Z" fill="#435c6b"/>
+  <path d="M244 258 C280 264 300 292 304 344 L266 360 C262 312 248 282 220 268Z" fill="#435c6b"/>
+  <path d="M84 266 C58 278 46 304 44 334 L58 338 C64 308 76 288 100 276Z" fill="#688798"/>
+  <path d="M256 266 C282 278 294 304 296 334 L282 338 C276 308 264 288 240 276Z" fill="#688798"/>
+  <path d="M116 262 L224 262 L242 318 L224 400 L116 400 L98 318Z" fill="#27363f"/>
+  <path d="M128 272 L212 272 L226 314 L210 356 L130 356 L114 314Z" fill="url(#e13-plate)"/>
+  <path d="M146 272 L194 272 L202 306 L170 330 L138 306Z" fill="#33454f"/>
+  <path d="M150 278 L190 278 L196 302 L170 322 L144 302Z" fill="#1a262d"/>
+  <g transform="translate(170 298)">
+    <circle r="25" fill="url(#e13-core)"/>
+    <circle r="12" fill="#2f4c5b"/>
+    <circle r="7" fill="#7fd6ff"/>
+    <circle r="3.2" fill="#f2fdff"/>
+  </g>
+  <rect x="126" y="330" width="88" height="10" rx="3" fill="#1c2931"/>
+  <rect x="130" y="348" width="80" height="8" rx="3" fill="#1c2931"/>
+  <rect x="132" y="333" width="30" height="4" rx="2" fill="#6fb7d9" opacity=".55"/>
+  <rect x="178" y="333" width="30" height="4" rx="2" fill="#6fb7d9" opacity=".55"/>
+  <path d="M138 240 L202 240 L212 264 L128 264Z" fill="#33444f"/>
+  <path d="M146 246 L194 246 L200 260 L140 260Z" fill="#4c6474"/>
+  <path d="M120 226 C110 158 134 110 170 110 C206 110 230 158 220 226 C200 244 140 244 120 226Z" fill="url(#e13-plate)"/>
+  <path d="M130 214 C124 154 146 122 170 122 C194 122 216 154 210 214 C194 228 146 228 130 214Z" fill="#1e2b33"/>
+  <path d="M138 192 L202 192 L198 210 L142 210Z" fill="#2a3a44"/>
+  <rect x="132" y="162" width="76" height="20" rx="6" fill="#0c1319"/>
+  <path d="M138 166 L202 166 L198 178 L142 178Z" fill="url(#e13-visor)"/>
+  <path d="M146 168 L180 168 L176 175 L150 175Z" fill="#f4feff"/>
+  <circle cx="194" cy="172" r="3" fill="#eafcff" opacity=".8"/>
+  <path d="M204 118 L214 84 L222 86 L214 120Z" fill="#3d5361"/>
+  <circle cx="218" cy="82" r="4" fill="#7fd6ff"/>
+  <circle cx="218" cy="82" r="1.6" fill="#f4feff"/>
+  <rect x="116" y="176" width="10" height="20" rx="3" fill="#3d5361"/>
+  <rect x="214" y="176" width="10" height="20" rx="3" fill="#3d5361"/>
+  <rect x="118" y="182" width="6" height="8" rx="2" fill="#7fd6ff" opacity=".8"/>
+  <rect x="216" y="182" width="6" height="8" rx="2" fill="#7fd6ff" opacity=".8"/>
+  <path d="M248 330 C262 326 274 334 272 346 C262 352 248 348 242 339Z" fill="#3d5361"/>
+  <circle cx="266" cy="339" r="4" fill="#7fd6ff"/>
+  <g transform="translate(268 236)">
+    <circle r="27" fill="#6fb7d9" opacity=".1"/>
+    <path d="M-8 -8 L-18 -18 L-14 -22 L-4 -12Z" fill="#4c6a7a"/>
+    <path d="M8 -8 L18 -18 L14 -22 L4 -12Z" fill="#4c6a7a"/>
+    <path d="M-8 8 L-18 18 L-14 22 L-4 12Z" fill="#4c6a7a"/>
+    <path d="M8 8 L18 18 L14 22 L4 12Z" fill="#4c6a7a"/>
+    <ellipse cx="-21" cy="-21" rx="7.5" ry="2.4" fill="#7fd6ff" opacity=".45"/>
+    <ellipse cx="21" cy="-21" rx="7.5" ry="2.4" fill="#7fd6ff" opacity=".45"/>
+    <ellipse cx="-21" cy="21" rx="7.5" ry="2.4" fill="#7fd6ff" opacity=".45"/>
+    <ellipse cx="21" cy="21" rx="7.5" ry="2.4" fill="#7fd6ff" opacity=".45"/>
+    <circle cx="-21" cy="-21" r="2.6" fill="#bceeff"/>
+    <circle cx="21" cy="-21" r="2.6" fill="#bceeff"/>
+    <circle cx="-21" cy="21" r="2.6" fill="#bceeff"/>
+    <circle cx="21" cy="21" r="2.6" fill="#bceeff"/>
+    <rect x="-9" y="-9" width="18" height="18" rx="5" fill="#26414f"/>
+    <rect x="-6" y="-6" width="12" height="12" rx="3" fill="#3d5d6d"/>
+    <circle r="3" fill="#eafcff"/>
+  </g>
+  <g fill="#7fd6ff" opacity=".5">
+    <rect x="106" y="276" width="3" height="26" rx="1.5"/>
+    <rect x="231" y="276" width="3" height="26" rx="1.5"/>
+  </g>
+  <g fill="#bceeff" opacity=".7">
+    <circle cx="64" cy="150" r="1.6"/>
+    <circle cx="290" cy="132" r="2"/>
+    <circle cx="308" cy="270" r="1.4"/>
+    <circle cx="38" cy="304" r="1.8"/>
+    <circle cx="86" cy="112" r="1.2"/>
+  </g>
+</svg>`;
+  }
+
   function heroPortraitSVG(h) {
     if (h.id === "bastion") return bastionPortrait();
     if (h.id === "frost") return frostPortrait();
     if (h.id === "darkiron") return darkironPortrait();
+    if (h.id === "e13") return e13Portrait();
     return raiderPortrait();
   }
 
@@ -5582,7 +6105,7 @@
       const btn = touchRefs.skillBtns[i];
       const cd = p.skillCooldowns[i] || 0;
       const max = skillCooldown(hero, i, p.skillLevels[i]);
-      btn.style.setProperty("--cdp", clamp(cd / max, 0, 1).toFixed(3));
+      btn.style.setProperty("--cdp", max > 0 ? clamp(cd / max, 0, 1).toFixed(3) : "0");
       btn.classList.toggle("cooling", cd > 0);
       btn.classList.toggle("ready", cd <= 0);
       const cdLabel = btn.querySelector(".tbtn-cd");
@@ -5765,7 +6288,7 @@
       const card = hudRefs.skillCards[i];
       const cd = p.skillCooldowns[i];
       const max = skillCooldown(hero, i, p.skillLevels[i]);
-      card.style.setProperty("--cdp", clamp(cd / max, 0, 1).toFixed(3));
+      card.style.setProperty("--cdp", max > 0 ? clamp(cd / max, 0, 1).toFixed(3) : "0");
       card.classList.toggle("cooling", cd > 0);
       card.classList.toggle("ready", cd <= 0);
       const cdLabel = card.querySelector(".skill-cd");

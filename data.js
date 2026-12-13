@@ -97,6 +97,29 @@
         { id: "backlash", name: "反噬", icon: "i-backlash", kind: "backlash", cd: 22, cdStep: 1.6, desc: "释放后 10 秒内，敌人对玩家造成伤害时会承受 120% 的反噬伤害。", detail: (lv) => `持续 10 秒 · 反伤 120% · 冷却 ${(22 - (lv - 1) * 1.6).toFixed(1)} 秒` }
       ],
       ult: { name: "黑盾", icon: "i-blackshield", kind: "blackshield", desc: "在身边形成环绕的能量盾，阻挡所有敌人与敌方近战、远程攻击。", detail: (lv) => `持续 ${(6 + lv * 1.2).toFixed(1)} 秒 · 阻挡一切侵入` }
+    },
+    {
+      id: "e13",
+      index: "05",
+      name: "E13",
+      en: "E-13",
+      codename: "自律战术单元",
+      role: "机械支援",
+      color: "#6fb7d9",
+      rgb: "111, 183, 217",
+      intro: "联邦遗留在沙海中的军用自律机体。以纳米维修维持战线，用随行无人机编织火力网，终极协议可释放毁灭性的聚能激光。",
+      hp: 100,
+      armor: 50,
+      speed: 224,
+      damageReduction: 0,
+      reloadMult: 0.9,
+      ultCost: 40,
+      stats: { firepower: 82, mobility: 62, defense: 70 },
+      skills: [
+        { id: "repair", name: "自维修", icon: "i-repair", kind: "repair", cd: 0, cdStep: 0, desc: "启动纳米维修，每秒恢复生命值；维修期间无法使用武器，再次按下停止。", detail: () => "每秒恢复 10 点生命 · 维修期间无法开火 · 冷却 0 秒" },
+        { id: "agent", name: "代理", icon: "i-drone", kind: "agent", cd: 45, cdStep: 1.4, desc: "释放悬浮无人机，自动攻击距离最近的感染者，持续 30 秒后销毁并进入冷却。", detail: (lv) => `持续 30 秒 · 射速 10 发/秒 · 单发 15 伤害 · 冷却 ${(45 - (lv - 1) * 1.4).toFixed(1)} 秒` }
+      ],
+      ult: { name: "E13协议", icon: "i-laser", kind: "laser", desc: "解除武器限制，向准心方向发射粗激光，持续灼烧路径上的感染者。", detail: () => "持续 7 秒 · 每秒 30 伤害 · 期间无法使用武器" }
     }
   ];
 

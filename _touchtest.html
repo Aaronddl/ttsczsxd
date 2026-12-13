@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0d0a">
+  <title>逃脱尸潮：战术行动</title>
+  <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHZpZXdCb3g9JzAgMCA2NCA2NCc+PHJlY3Qgd2lkdGg9JzY0JyBoZWlnaHQ9JzY0JyByeD0nMTInIGZpbGw9JyMwYjBkMGEnLz48cGF0aCBkPSdNMzIgN2wyMyAxMHYxNmMwIDE0LTkgMjItMjMgMjZDMTggNTUgOSA0NyA5IDMzVjE3eicgZmlsbD0nI2Y0YTYzYScvPjxwYXRoIGQ9J00zMiAxOXYxMU0yMyAzOGgxOCcgc3Ryb2tlPScjMGIwZDBhJyBzdHJva2Utd2lkdGg9JzUnIHN0cm9rZS1saW5lY2FwPSdyb3VuZCcvPjwvc3ZnPg==">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <svg class="svg-sprite" aria-hidden="true">
+    <symbol id="i-pistol" viewBox="0 0 24 24"><path d="M3 8h10.5l1.2 4H10l-1.4 7H5.4l1.2-7H3z"/><path d="M14 9h3.5l2.2 3H14z"/><path d="M7.8 9v3"/></symbol>
+    <symbol id="i-smg" viewBox="0 0 24 24"><path d="M2.5 9h11l2 3.5h5.5v2H13l-1 6H8.5l1-6h-2l-1 3H4l1.3-3H2.5z"/><path d="M7 9V6.5h2V9"/></symbol>
+    <symbol id="i-shotgun" viewBox="0 0 24 24"><path d="M2.5 10.5H15l1.8 2h4.7v2h-8L11 18H7.5l2.3-3.5H2.5z"/><path d="M8 10.5l-2.5-2H3"/></symbol>
+    <symbol id="i-rifle" viewBox="0 0 24 24"><path d="M2 10h9l2 2h8.5v1.8h-4.3l-1 2.2H13l-.5 4H9.2l.4-4H7l-1 2H3.8l1.3-2H2z"/><path d="M7.5 10V7.5H11V10"/><path d="M14 12l1.5-3H18l-1 3"/></symbol>
+    <symbol id="i-sniper" viewBox="0 0 24 24"><path d="M1.5 11h20v1.7H1.5z"/><path d="M6 11l-2-2.5H2V11"/><path d="M14 11v2.8h-3V11"/><path d="M9 8.2h6v1.7H9z"/><path d="M8 14h3l-1 5H8z"/></symbol>
+    <symbol id="i-minigun" viewBox="0 0 24 24"><path d="M6.5 8h7l3 3h4.5v2h-4.2l-1 3H9.5l1-3h-3L5 18H2.5l3-5H3v-2h3.5z"/><circle cx="8.5" cy="10.3" r=".8"/><circle cx="11.5" cy="10.3" r=".8"/><circle cx="14.5" cy="10.3" r=".8"/></symbol>
+    <symbol id="i-grenade" viewBox="0 0 24 24"><path d="M9.5 5h5v2h-5z"/><path d="M8.5 8.5h7l1.2 3.2a5.8 5.8 0 1 1-9.4 0z"/><path d="M12 3v2"/><path d="M12 3.5l3-1"/><path d="M7.5 13h9"/></symbol>
+    <symbol id="i-molotov" viewBox="0 0 24 24"><path d="M10 3h3v4l2.5 4.2c1.2 2 .4 4.8-1.8 5.9v2H9.3v-2c-2.2-1.1-3-3.9-1.8-5.9L10 7z"/><path d="M12.5 3V1.7"/><path d="M14.8 3.2c1.7.3 2.7 1.4 2.5 3"/><path d="M11 10.8c.9 1 .8 2.2-.2 3.1"/></symbol>
+    <symbol id="i-decoy" viewBox="0 0 24 24"><path d="M12 9.5v11"/><path d="M8.5 20.5h7"/><circle cx="12" cy="6.5" r="2.2"/><path d="M6.5 3.5a7 7 0 0 0 0 6"/><path d="M17.5 3.5a7 7 0 0 1 0 6"/><path d="M3.5 1.5a11 11 0 0 0 0 10"/><path d="M20.5 1.5a11 11 0 0 1 0 10"/></symbol>
+    <symbol id="i-cryo" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 4v16M5.5 7.7l13 8.6M5.5 16.3l13-8.6"/><path d="M9.5 5.5L12 7l2.5-1.5M9.5 18.5L12 17l2.5 1.5"/></symbol>
+    <symbol id="i-dash" viewBox="0 0 24 24"><path d="M13 5l7 7-7 7"/><path d="M4 5l7 7-7 7"/><path d="M2 12h9"/></symbol>
+    <symbol id="i-focus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="8"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></symbol>
+    <symbol id="i-storm" viewBox="0 0 24 24"><path d="M5 4l4 8H6l4 8"/><path d="M12 4l4 8h-3l4 8"/><path d="M19 4l3 8h-3"/></symbol>
+    <symbol id="i-barrier" viewBox="0 0 24 24"><path d="M12 2.8l8 3v5.4c0 5-3.3 8.5-8 10-4.7-1.5-8-5-8-10V5.8z"/><path d="M8.5 12h7"/></symbol>
+    <symbol id="i-stomp" viewBox="0 0 24 24"><path d="M12 6v5"/><path d="M8 8l4-4 4 4"/><path d="M4 14a8 8 0 0 0 16 0"/><path d="M2 18a11 11 0 0 0 20 0"/><path d="M6 11l-2 3M18 11l2 3"/></symbol>
+    <symbol id="i-fortress" viewBox="0 0 24 24"><path d="M12 2.5l8 3.2v5.6c0 5-3.3 8.2-8 10-4.7-1.8-8-5-8-10V5.7z"/><path d="M12 7v8M8 11h8"/><path d="M4 8l-2-1.5M20 8l2-1.5"/></symbol>
+    <symbol id="i-nova" viewBox="0 0 24 24"><path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7"/><path d="M9 4l3 2 3-2M9 20l3-2 3 2M4 9l3.5.5L8 6M20 15l-3.5-.5L16 18M4 15l3.5-.5L8 18M20 9l-3.5.5L16 6"/></symbol>
+    <symbol id="i-blink" viewBox="0 0 24 24"><path d="M3 12h8"/><path d="M7 6l6 6-6 6"/><path d="M17 3l4 4-4 4M17 13l4 4-4 4"/></symbol>
+    <symbol id="i-zero" viewBox="0 0 24 24"><path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7"/><circle cx="12" cy="12" r="9"/><path d="M9 4l3 2 3-2M9 20l3-2 3 2M4 9l3.5.5L8 6M20 15l-3.5-.5L16 18M4 15l3.5-.5L8 18M20 9l-3.5.5L16 6"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2.8l8 3v5.4c0 5-3.3 8.5-8 10-4.7-1.5-8-5-8-10V5.8z"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M20.8 4.7a5.5 5.5 0 0 0-7.8 0L12 5.8l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.5a5.5 5.5 0 0 0 0-7.8z"/></symbol>
+    <symbol id="i-skull" viewBox="0 0 24 24"><path d="M5 10a7 7 0 0 1 14 0v3.5l-2 1.5v3h-2v2h-2v-2h-2v2H9v-2H7v-3l-2-1.5z"/><circle cx="9" cy="10.5" r="1.3"/><circle cx="15" cy="10.5" r="1.3"/><path d="M10 16h4"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4v-.2a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.6v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1z"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v18H6.5A2.5 2.5 0 0 1 4 17.5z"/><path d="M4 17.5A2.5 2.5 0 0 1 6.5 15H20"/><path d="M8 6h8M8 9h5"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15"/><path d="M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M20 12H5"/><path d="M11 6l-6 6 6 6"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></symbol>
+    <symbol id="i-reload" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/></symbol>
+    <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 8h13"/><path d="M14 4l4 4-4 4"/><path d="M20 16H7"/><path d="M10 12l-4 4 4 4"/></symbol>
+  </svg>
+
+  <div id="app">
+    <canvas id="gameCanvas"></canvas>
+    <div class="grade-layer"></div>
+    <div class="grain-layer"></div>
+    <div class="vignette-layer"></div>
+    <div id="damageFlash" class="damage-flash"></div>
+
+    <header id="hud" class="hud hidden" aria-hidden="true">
+      <div class="hud-top">
+        <div class="hud-vitals hud-panel">
+          <div id="hudAvatar" class="hud-avatar">A</div>
+          <div class="vitals-main">
+            <div class="hud-name-row">
+              <strong id="hudHeroName">艾什</strong>
+              <span id="hudHeroRole">机动射手</span>
+            </div>
+            <div class="hud-bar hp-bar">
+              <i id="hpBar"></i>
+              <span id="hpLabel">100 / 100</span>
+            </div>
+            <div class="hud-bar armor-bar">
+              <i id="armorBar"></i>
+              <span id="armorLabel">60 / 60</span>
+            </div>
+            <div id="shieldRow" class="hud-bar shield-bar hidden">
+              <i id="shieldBar"></i>
+              <span id="shieldLabel">力场 0</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="hud-wave hud-panel">
+          <div class="hud-wave-top">
+            <span>WAVE</span>
+            <strong id="hudWave">01</strong>
+            <em id="hudPhase">交战中</em>
+          </div>
+          <div class="hud-enemies">剩余目标 <b id="hudRemaining">0</b></div>
+          <div class="wave-progress"><i id="hudWaveProgress"></i></div>
+          <div id="hudPrep" class="hud-prep hidden">整备倒计时 <b id="hudPrepTime">00:45</b></div>
+        </div>
+
+        <div class="hud-resources">
+          <div class="resource-row cash-row">
+            <span class="resource-icon">$</span>
+            <div><small>战地资金</small><b id="hudCash">0</b></div>
+          </div>
+          <div class="resource-row xp-row">
+            <span class="resource-icon dia-icon"></span>
+            <div><small>战斗经验</small><b id="hudXp">0</b></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="bossHud" class="boss-hud hidden">
+        <div class="boss-title"><span>高危感染体</span><b id="bossName">沙暴屠夫</b></div>
+        <div class="boss-bar"><i id="bossBar"></i></div>
+      </div>
+
+      <div class="hud-bottom">
+        <div id="skillDock" class="skill-dock"></div>
+
+        <div class="weapon-hud hud-panel">
+          <div class="weapon-top">
+            <span id="hudWeaponName">M1911 手枪</span>
+            <em id="hudWeaponIndex">1 / 1</em>
+          </div>
+          <div class="ammo-line">
+            <strong id="hudAmmo">12</strong>
+            <span class="ammo-separator">/</span>
+            <b id="hudReserve">180</b>
+            <div id="reloadTrack" class="reload-track"><i id="reloadBar"></i></div>
+          </div>
+          <div id="weaponSlots" class="weapon-slots"></div>
+        </div>
+
+        <div id="itemHud" class="item-hud hud-panel"></div>
+      </div>
+
+      <div id="eventFeed" class="event-feed"></div>
+      <div id="waveBanner" class="wave-banner"></div>
+      <div class="coords"><span>GRID</span><b id="coordText">0000 · 0000</b></div>
+      <div id="lowHpOverlay" class="low-hp-overlay"></div>
+    </header>
+
+    <div id="touchControls">
+      <div id="moveStick" class="tstick">
+        <span id="moveKnob" class="tknob"></span>
+        <span class="tstick-label">移动</span>
+      </div>
+      <div id="aimStick" class="tstick tstick-aim">
+        <span id="aimKnob" class="tknob"></span>
+        <span class="tstick-label">瞄准 / 开火</span>
+      </div>
+
+      <button id="tbtnReload" class="tbtn tbtn-small" type="button" aria-label="装填">
+        <svg><use href="#i-reload"></use></svg>
+        <span class="tbtn-name">装填</span>
+      </button>
+      <button id="tbtnSwitch" class="tbtn tbtn-small" type="button" aria-label="切换武器">
+        <svg><use href="#i-swap"></use></svg>
+        <span class="tbtn-name">换枪</span>
+      </button>
+
+      <div id="touchItems" class="touch-items"></div>
+
+      <div id="touchAmmo" class="touch-ammo">
+        <span id="touchWeaponName" class="tweapon">M1911 手枪</span>
+        <div class="tammo"><strong id="touchAmmoNow">12</strong><i>/</i><b id="touchAmmoReserve">180</b></div>
+        <span class="treload"><i id="touchReloadBar"></i></span>
+      </div>
+
+      <button id="tbtnPause" class="tbtn tbtn-pause" type="button" aria-label="暂停">
+        <svg><use href="#i-pause"></use></svg>
+      </button>
+    </div>
+
+    <section id="menuScreen" class="screen menu-screen">
+      <div class="menu-topbar">
+        <div class="brand-mark"><span class="brand-chip">OP</span> OASIS PROTOCOL <small>// 07</small></div>
+        <div class="topbar-right">
+          <span class="live-flag"><i></i> 战场简报直播中</span>
+          <button class="round-btn" data-open="settings" aria-label="设置">
+            <svg><use href="#i-settings"></use></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="menu-main">
+        <div class="menu-copy">
+          <div class="eyebrow"><span></span> DESERT INCURSION / 2037</div>
+          <div class="title-block">
+            <h1>逃脱尸潮</h1>
+            <div class="title-shadow">DEAD TIDE</div>
+          </div>
+          <div class="title-rule">
+            <i></i>
+            <span>战术行动</span>
+            <small>TACTICAL OPERATION</small>
+          </div>
+          <p class="menu-desc">隔离区已经失守。你是沙海中的最后一道火力线。搜集军备、强化技能，守住一波，再撑过下一波。</p>
+
+          <div class="menu-actions">
+            <button class="btn btn-primary menu-start" data-action="start">
+              <span class="btn-corner"></span>
+              <span class="btn-main">开始游戏</span>
+              <span class="btn-sub">ENTER THE DESERT</span>
+              <svg><use href="#i-arrow"></use></svg>
+            </button>
+            <div class="menu-sub-actions">
+              <button class="btn btn-ghost" data-open="settings">
+                <svg><use href="#i-settings"></use></svg>
+                设置
+              </button>
+              <button class="btn btn-ghost" data-open="codex">
+                <svg><use href="#i-book"></use></svg>
+                图鉴
+              </button>
+            </div>
+          </div>
+
+          <div class="menu-hotkeys">
+            <div><span>WASD</span>移动</div>
+            <div><span>鼠标</span>瞄准 / 射击</div>
+            <div><span>1 · 2</span>战术技能</div>
+            <div><span>Q</span>终极技能</div>
+          </div>
+          <div class="menu-hotkeys touch-hints">
+            <div><span>左摇杆</span>移动</div>
+            <div><span>右摇杆</span>瞄准 / 开火</div>
+            <div><span>技能键</span>战术技能</div>
+            <div><span>暂停</span>行动暂停</div>
+          </div>
+        </div>
+
+        <aside class="live-panel">
+          <div class="live-head"><span>LIVE FEED</span><b>沙漠 · 06 区</b></div>
+          <div class="live-visual"><i></i><i></i><i></i><span>COMBAT DEMO</span></div>
+          <div class="live-stat"><span>当前威胁</span><b>极高</b></div>
+          <div class="live-stat"><span>幸存者信号</span><b>1</b></div>
+          <div class="live-stat"><span>下一波尸潮</span><b>未知</b></div>
+          <div class="live-scan"></div>
+        </aside>
+      </div>
+
+      <footer class="menu-footer">
+        <span>SECTOR 07 // INFINITE SANDBOX</span>
+        <div class="footer-record">最高纪录 <b id="menuBest">第 0 波</b></div>
+        <span>BUILD 1.0.7</span>
+      </footer>
+    </section>
+
+    <section id="heroScreen" class="screen hero-screen hidden">
+      <div class="screen-topbar">
+        <button class="text-btn" id="backToMenu">
+          <svg><use href="#i-back"></use></svg> 返回主界面
+        </button>
+        <div class="stage-title">
+          <div class="eyebrow"><span></span> OPERATOR SELECTION</div>
+          <h2>选择行动干员</h2>
+          <p>不同干员拥有独立的战术技能与终极能力。</p>
+        </div>
+        <div class="stage-counter">03 <span>/ 干员档案</span></div>
+      </div>
+
+      <div id="heroGrid" class="hero-grid"></div>
+
+      <div class="hero-footer">
+        <div class="hero-footer-info">
+          <span class="mini-label">当前选择</span>
+          <strong id="selectedHeroName">艾什</strong>
+          <span id="selectedHeroRole">荒野游侠 · 机动射手</span>
+        </div>
+        <div class="hero-footer-controls">
+          <span><kbd>←</kbd><kbd>→</kbd> 切换</span>
+          <span><kbd>鼠标</kbd> 选择</span>
+        </div>
+        <button id="deployBtn" class="btn btn-primary deploy-btn">
+          <span class="btn-corner"></span>
+          <span class="btn-main">确认部署</span>
+          <span class="btn-sub">DEPLOY OPERATOR</span>
+          <svg><use href="#i-arrow"></use></svg>
+        </button>
+      </div>
+    </section>
+
+    <div id="prepOverlay" class="overlay prep-overlay hidden">
+      <div class="prep-shell">
+        <header class="prep-head">
+          <div>
+            <div class="eyebrow"><span></span> FIELD ARMORY / RESUPPLY</div>
+            <h2>波间整备 <small>第 <b id="shopWave">1</b> 波已肃清</small></h2>
+          </div>
+          <div class="prep-timer">
+            <span>下一波倒计时</span>
+            <strong id="prepTimer">00:45</strong>
+            <i id="prepTimerBar"></i>
+          </div>
+          <button id="readyBtn" class="btn btn-primary prep-ready">
+            <span class="btn-main">提前迎敌</span>
+            <span class="btn-sub">START NEXT WAVE</span>
+            <svg><use href="#i-arrow"></use></svg>
+          </button>
+        </header>
+
+        <div class="prep-main">
+          <aside class="prep-side">
+            <div class="prep-operator">
+              <div id="shopAvatar" class="hud-avatar">A</div>
+              <div>
+                <small>当前干员</small>
+                <strong id="shopHeroName">艾什</strong>
+                <span id="shopHeroRole">机动射手</span>
+              </div>
+            </div>
+            <div class="prep-wallet">
+              <div><span>$</span><b id="shopCash">0</b><small>资金</small></div>
+              <div><i class="dia-icon"></i><b id="shopXp">0</b><small>经验</small></div>
+            </div>
+            <div class="prep-loadout">
+              <div class="loadout-row"><span>生命</span><div class="mini-bar hp"><i id="shopHpBar"></i></div><b id="shopHp">100/100</b></div>
+              <div class="loadout-row"><span>护甲</span><div class="mini-bar armor"><i id="shopArmorBar"></i></div><b id="shopArmor">60/60</b></div>
+            </div>
+            <nav id="shopTabs" class="shop-tabs">
+              <button class="active" data-tab="weapons"><span>01</span> 军械库</button>
+              <button data-tab="armor"><span>02</span> 护具补给</button>
+              <button data-tab="items"><span>03</span> 战术道具</button>
+              <button data-tab="skills"><span>04</span> 技能强化</button>
+            </nav>
+            <div class="prep-tip">
+              <svg><use href="#i-shield"></use></svg>
+              <p>整备期间不会受到攻击。出售已完成，击杀掉落已自动回收。</p>
+            </div>
+          </aside>
+
+          <section class="prep-content">
+            <div class="shop-head">
+              <div>
+                <h3 id="shopTitle">军械库</h3>
+                <p id="shopSubtitle">用战地资金换取更强的火力。</p>
+              </div>
+              <div class="shop-head-wallet"><span>$</span><b id="shopCashTop">0</b></div>
+            </div>
+            <div id="shopGrid" class="shop-grid"></div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <div id="pauseScreen" class="overlay hidden">
+      <div class="pause-card">
+        <div class="eyebrow"><span></span> TACTICAL HOLD</div>
+        <h2>行动暂停</h2>
+        <p>调整呼吸，检查弹药。尸潮不会等你太久。</p>
+        <div class="pause-stats">
+          <div><span>当前波次</span><b id="pauseWave">01</b></div>
+          <div><span>累计击杀</span><b id="pauseKills">0</b></div>
+          <div><span>战地资金</span><b id="pauseCash">0</b></div>
+        </div>
+        <button id="resumeBtn" class="btn btn-primary">
+          <span class="btn-main">继续行动</span>
+          <span class="btn-sub">RESUME OPERATION</span>
+          <svg><use href="#i-arrow"></use></svg>
+        </button>
+        <div class="pause-actions">
+          <button class="btn btn-ghost" data-open="settings">设置</button>
+          <button id="abandonBtn" class="btn btn-danger">放弃行动</button>
+        </div>
+        <span class="pause-hint">按 <kbd>ESC</kbd> 继续</span>
+      </div>
+    </div>
+
+    <div id="gameOverScreen" class="overlay hidden">
+      <div class="gameover-card">
+        <div class="gameover-skull"><svg><use href="#i-skull"></use></svg></div>
+        <div class="eyebrow danger"><span></span> SIGNAL LOST</div>
+        <h2>行动终止</h2>
+        <p id="gameoverQuote">沙海吞没了最后一道火光。</p>
+        <div class="gameover-stats">
+          <div class="primary-stat"><span>坚持波次</span><b id="finalWave">01</b></div>
+          <div><span>击杀总数</span><b id="finalKills">0</b></div>
+          <div><span>造成伤害</span><b id="finalDamage">0</b></div>
+          <div><span>获得资金</span><b id="finalCash">0</b></div>
+        </div>
+        <div id="newRecord" class="new-record hidden">新纪录 // NEW RECORD</div>
+        <div class="gameover-actions">
+          <button id="retryBtn" class="btn btn-primary">
+            <span class="btn-main">重新部署</span>
+            <span class="btn-sub">REDEPLOY</span>
+            <svg><use href="#i-arrow"></use></svg>
+          </button>
+          <button id="menuBtn" class="btn btn-ghost">返回主菜单</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="settingsModal" class="modal hidden">
+      <div class="modal-backdrop" data-close="settings"></div>
+      <div class="modal-card settings-card">
+        <header class="modal-head">
+          <div>
+            <div class="eyebrow"><span></span> SYSTEM CONFIG</div>
+            <h2>行动设置</h2>
+          </div>
+          <button class="round-btn" data-close="settings" aria-label="关闭">
+            <svg><use href="#i-close"></use></svg>
+          </button>
+        </header>
+        <div class="settings-body">
+          <label class="setting-row">
+            <div><strong>主音量</strong><span>枪声、爆炸与战场环境音</span></div>
+            <div class="range-wrap">
+              <input id="volumeRange" type="range" min="0" max="100" value="60">
+              <output id="volumeValue">60%</output>
+            </div>
+          </label>
+          <label class="setting-row">
+            <div><strong>屏幕震动</strong><span>射击、爆炸与受击时的镜头反馈</span></div>
+            <input id="shakeToggle" class="switch-input" type="checkbox" checked>
+            <span class="switch"></span>
+          </label>
+          <label class="setting-row">
+            <div><strong>伤害数字</strong><span>显示命中与暴击伤害</span></div>
+            <input id="damageToggle" class="switch-input" type="checkbox" checked>
+            <span class="switch"></span>
+          </label>
+          <label class="setting-row">
+            <div><strong>粒子特效</strong><span>沙尘、血液与爆炸碎片</span></div>
+            <input id="particleToggle" class="switch-input" type="checkbox" checked>
+            <span class="switch"></span>
+          </label>
+          <div class="settings-controls">
+            <h3>操作说明</h3>
+            <div class="control-grid desktop-controls">
+              <span><kbd>W A S D</kbd>移动</span>
+              <span><kbd>鼠标左键</kbd>射击</span>
+              <span><kbd>R</kbd>装填</span>
+              <span><kbd>Tab / 滚轮</kbd>切换武器</span>
+              <span><kbd>1 / 2</kbd>战术技能</span>
+              <span><kbd>Q</kbd>终极技能</span>
+              <span><kbd>3 / 4 / 5 / 6</kbd>战术道具</span>
+              <span><kbd>Esc</kbd>暂停</span>
+            </div>
+            <div class="control-grid touch-control-list">
+              <span><kbd>左摇杆</kbd>移动</span>
+              <span><kbd>右摇杆</kbd>瞄准 / 自动开火</span>
+              <span><kbd>技能按钮</kbd>战术技能</span>
+              <span><kbd>Q 按钮</kbd>终极技能</span>
+              <span><kbd>道具按钮</kbd>投掷战术道具</span>
+              <span><kbd>装填 / 换枪</kbd>弹药与武器切换</span>
+            </div>
+          </div>
+          <div class="settings-footer">
+            <button id="resetRecordBtn" class="text-btn subtle">清除最高纪录</button>
+            <button class="btn btn-primary small" data-close="settings">
+              <span class="btn-main">完成</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="codexModal" class="modal hidden">
+      <div class="modal-backdrop" data-close="codex"></div>
+      <div class="modal-card codex-card">
+        <header class="modal-head">
+          <div>
+            <div class="eyebrow"><span></span> FIELD DATABASE</div>
+            <h2>战术图鉴</h2>
+          </div>
+          <button class="round-btn" data-close="codex" aria-label="关闭">
+            <svg><use href="#i-close"></use></svg>
+          </button>
+        </header>
+        <nav id="codexTabs" class="codex-tabs">
+          <button class="active" data-codex-tab="heroes">干员</button>
+          <button data-codex-tab="weapons">军械库</button>
+          <button data-codex-tab="zombies">感染体</button>
+          <button data-codex-tab="items">战术道具</button>
+        </nav>
+        <div id="codexBody" class="codex-body"></div>
+      </div>
+    </div>
+
+    <div id="toastWrap" class="toast-wrap"></div>
+    <div id="screenFader" class="screen-fader"></div>
+    <pre id="fatalError" class="fatal-error hidden"></pre>
+  </div>
+
+  <script>
+(function () {
+  var orig = window.matchMedia.bind(window);
+  function mm(q, m) { return { matches: m, media: q, addListener: function () {}, removeListener: function () {}, addEventListener: function () {}, removeEventListener: function () {} }; }
+  window.matchMedia = function (q) {
+    if (/pointer\s*:\s*coarse/.test(q)) return mm(q, true);
+    if (/hover\s*:\s*hover/.test(q)) return mm(q, false);
+    return orig(q);
+  };
+  try { Object.defineProperty(navigator, "maxTouchPoints", { get: function () { return 5; } }); } catch (e) {}
+})();
+</script>
+<script src="data.js"></script>
+  <script src="game.js"></script>
+<script>
+window.addEventListener("error", function (e) { document.title = "WINERR:" + (e.message || "?"); });
+setTimeout(function () {
+  var out = {};
+  try {
+    DeadTide.startRun("raider");
+    out.touchMode = document.body.classList.contains("touch-mode");
+    out.inCombat = document.body.classList.contains("in-combat");
+    out.skillBtn = !!document.querySelector("[data-touch-skill=\"0\"]");
+    out.ultBtn = !!document.querySelector("[data-touch-ult]");
+    out.itemBtns = document.querySelectorAll("[data-touch-item]").length;
+    var pd = function (el) {
+      el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, pointerId: 7, pointerType: "touch", clientX: 20, clientY: 20 }));
+    };
+    pd(document.querySelector("[data-touch-skill=\"0\"]"));
+    pd(document.querySelector("#tbtnSwitch"));
+    out.weaponAfterSwitch = DeadTide.run.sim.player.weaponId;
+    pd(document.querySelector("#tbtnReload"));
+    setTimeout(function () {
+      try {
+        var p = DeadTide.run.sim.player;
+        out.skillCd = Number(p.skillCooldowns[0].toFixed(2));
+        out.reloadTimer = Number(p.reloadTimer.toFixed(2));
+        out.ammoNow = document.getElementById("touchAmmoNow").textContent;
+        out.ultLabel = (document.querySelector(".tbtn-charge") || {}).textContent;
+        out.ammoWeapon = document.getElementById("touchWeaponName").textContent;
+        out.skill0Style = document.querySelector("[data-touch-skill=\"0\"]").style.getPropertyValue("--cdp");
+        out.fatal = !document.getElementById("fatalError").classList.contains("hidden");
+        pd(document.querySelector("#tbtnPause"));
+        out.paused = DeadTide.run.paused;
+        out.inCombatAfterPause = document.body.classList.contains("in-combat");
+        document.title = "CHECKS:" + JSON.stringify(out);
+      } catch (err) {
+        document.title = "TESTERR2:" + err.message;
+      }
+    }, 400);
+  } catch (err) {
+    document.title = "TESTERR:" + err.message;
+  }
+}, 700);
+</script>
+</body>
+</html>

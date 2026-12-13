@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#0b0d0a">
   <title>逃脱尸潮：战术行动</title>
   <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHZpZXdCb3g9JzAgMCA2NCA2NCc+PHJlY3Qgd2lkdGg9JzY0JyBoZWlnaHQ9JzY0JyByeD0nMTInIGZpbGw9JyMwYjBkMGEnLz48cGF0aCBkPSdNMzIgN2wyMyAxMHYxNmMwIDE0LTkgMjItMjMgMjZDMTggNTUgOSA0NyA5IDMzVjE3eicgZmlsbD0nI2Y0YTYzYScvPjxwYXRoIGQ9J00zMiAxOXYxMU0yMyAzOGgxOCcgc3Ryb2tlPScjMGIwZDBhJyBzdHJva2Utd2lkdGg9JzUnIHN0cm9rZS1saW5lY2FwPSdyb3VuZCcvPjwvc3ZnPg==">
@@ -39,6 +39,8 @@
     <symbol id="i-close" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></symbol>
     <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></symbol>
+    <symbol id="i-reload" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/></symbol>
+    <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 8h13"/><path d="M14 4l4 4-4 4"/><path d="M20 16H7"/><path d="M10 12l-4 4 4 4"/></symbol>
   </svg>
 
   <div id="app">
@@ -126,6 +128,38 @@
       <div id="lowHpOverlay" class="low-hp-overlay"></div>
     </header>
 
+    <div id="touchControls">
+      <div id="moveStick" class="tstick">
+        <span id="moveKnob" class="tknob"></span>
+        <span class="tstick-label">移动</span>
+      </div>
+      <div id="aimStick" class="tstick tstick-aim">
+        <span id="aimKnob" class="tknob"></span>
+        <span class="tstick-label">瞄准 / 开火</span>
+      </div>
+
+      <button id="tbtnReload" class="tbtn tbtn-small" type="button" aria-label="装填">
+        <svg><use href="#i-reload"></use></svg>
+        <span class="tbtn-name">装填</span>
+      </button>
+      <button id="tbtnSwitch" class="tbtn tbtn-small" type="button" aria-label="切换武器">
+        <svg><use href="#i-swap"></use></svg>
+        <span class="tbtn-name">换枪</span>
+      </button>
+
+      <div id="touchItems" class="touch-items"></div>
+
+      <div id="touchAmmo" class="touch-ammo">
+        <span id="touchWeaponName" class="tweapon">M1911 手枪</span>
+        <div class="tammo"><strong id="touchAmmoNow">12</strong><i>/</i><b id="touchAmmoReserve">180</b></div>
+        <span class="treload"><i id="touchReloadBar"></i></span>
+      </div>
+
+      <button id="tbtnPause" class="tbtn tbtn-pause" type="button" aria-label="暂停">
+        <svg><use href="#i-pause"></use></svg>
+      </button>
+    </div>
+
     <section id="menuScreen" class="screen menu-screen">
       <div class="menu-topbar">
         <div class="brand-mark"><span class="brand-chip">OP</span> OASIS PROTOCOL <small>// 07</small></div>
@@ -175,6 +209,12 @@
             <div><span>鼠标</span>瞄准 / 射击</div>
             <div><span>1 · 2</span>战术技能</div>
             <div><span>Q</span>终极技能</div>
+          </div>
+          <div class="menu-hotkeys touch-hints">
+            <div><span>左摇杆</span>移动</div>
+            <div><span>右摇杆</span>瞄准 / 开火</div>
+            <div><span>技能键</span>战术技能</div>
+            <div><span>暂停</span>行动暂停</div>
           </div>
         </div>
 
@@ -376,7 +416,7 @@
           </label>
           <div class="settings-controls">
             <h3>操作说明</h3>
-            <div class="control-grid">
+            <div class="control-grid desktop-controls">
               <span><kbd>W A S D</kbd>移动</span>
               <span><kbd>鼠标左键</kbd>射击</span>
               <span><kbd>R</kbd>装填</span>
@@ -385,6 +425,14 @@
               <span><kbd>Q</kbd>终极技能</span>
               <span><kbd>3 / 4 / 5 / 6</kbd>战术道具</span>
               <span><kbd>Esc</kbd>暂停</span>
+            </div>
+            <div class="control-grid touch-control-list">
+              <span><kbd>左摇杆</kbd>移动</span>
+              <span><kbd>右摇杆</kbd>瞄准 / 自动开火</span>
+              <span><kbd>技能按钮</kbd>战术技能</span>
+              <span><kbd>Q 按钮</kbd>终极技能</span>
+              <span><kbd>道具按钮</kbd>投掷战术道具</span>
+              <span><kbd>装填 / 换枪</kbd>弹药与武器切换</span>
             </div>
           </div>
           <div class="settings-footer">

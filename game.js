@@ -118,7 +118,20 @@
     resetRecordBtn: $("resetRecordBtn"),
     toastWrap: $("toastWrap"),
     screenFader: $("screenFader"),
-    fatalError: $("fatalError")
+    fatalError: $("fatalError"),
+    touchControls: $("touchControls"),
+    moveStick: $("moveStick"),
+    moveKnob: $("moveKnob"),
+    aimStick: $("aimStick"),
+    aimKnob: $("aimKnob"),
+    touchItems: $("touchItems"),
+    touchWeaponName: $("touchWeaponName"),
+    touchAmmoNow: $("touchAmmoNow"),
+    touchAmmoReserve: $("touchAmmoReserve"),
+    touchReloadBar: $("touchReloadBar"),
+    tbtnReload: $("tbtnReload"),
+    tbtnSwitch: $("tbtnSwitch"),
+    tbtnPause: $("tbtnPause")
   };
 
   const App = {
@@ -139,11 +152,22 @@
   let W = 1;
   let H = 1;
   let DPR = 1;
+  let VIEW_SCALE = 1;
   let sandPattern = null;
   let damageFlashTimer = 0;
 
+  const IS_TOUCH = (() => {
+    try {
+      return window.matchMedia("(pointer: coarse)").matches ||
+        (navigator.maxTouchPoints > 0 && !window.matchMedia("(hover: hover)").matches);
+    } catch (err) {
+      return false;
+    }
+  })();
+
   const keys = new Set();
   const mouse = { x: 0, y: 0, down: false, inside: true };
+  const touchInput = { moveX: 0, moveY: 0, aimX: 0, aimY: 0, aiming: false, firing: false };
 
   /* ---------------------------------------------------------
      Tiny math helpers
@@ -441,6 +465,7 @@
     W = window.innerWidth;
     H = window.innerHeight;
     DPR = Math.min(window.devicePixelRatio || 1, 2);
+    VIEW_SCALE = IS_TOUCH ? clamp(Math.min(W, H) / 640, 0.58, 1) : 1;
     canvas.width = Math.max(1, Math.floor(W * DPR));
     canvas.height = Math.max(1, Math.floor(H * DPR));
     canvas.style.width = `${W}px`;
@@ -529,11 +554,14 @@
 
   function refreshCacti(sim) {
     if (!sim) return;
-    const offX = sim.viewOffset.x;
-    const left = sim.camera.x - W / 2 - offX - 260;
-    const right = sim.camera.x + W / 2 - offX + 260;
-    const top = sim.camera.y - H / 2 - sim.viewOffset.y - 260;
-    const bottom = sim.camera.y + H / 2 - sim.viewOffset.y + 260;
+    const offX = sim.viewOffset.x / VIEW_SCALE;
+    const offY = sim.viewOffset.y / VIEW_SCALE;
+    const halfW = W / 2 / VIEW_SCALE;
+    const halfH = H / 2 / VIEW_SCALE;
+    const left = sim.camera.x - halfW - offX - 260;
+    const right = sim.camera.x + halfW - offX + 260;
+    const top = sim.camera.y - halfH - offY - 260;
+    const bottom = sim.camera.y + halfH - offY + 260;
     const x0 = Math.floor(left / CACTUS_CELL);
     const x1 = Math.floor(right / CACTUS_CELL);
     const y0 = Math.floor(top / CACTUS_CELL);
@@ -755,6 +783,7 @@
     el.prepOverlay.classList.add("hidden");
     document.body.classList.add("in-combat");
     mouse.down = false;
+    resetTouchInput();
 
     if (bossWave) {
       spawnEnemy(r.sim, "boss");
@@ -801,6 +830,7 @@
     refillAmmo(r.sim);
     vacuumPickups(r.sim);
     mouse.down = false;
+    resetTouchInput();
     keys.clear();
     document.body.classList.remove("in-combat");
     el.prepOverlay.classList.remove("hidden");
@@ -840,6 +870,7 @@
     if (!run || run.phase !== "combat" || run.paused || App.view !== "run") return;
     run.paused = true;
     mouse.down = false;
+    resetTouchInput();
     keys.clear();
     document.body.classList.remove("in-combat");
     el.pauseWave.textContent = pad2(run.wave);
@@ -854,6 +885,7 @@
     run.paused = false;
     el.pauseScreen.classList.add("hidden");
     mouse.down = false;
+    resetTouchInput();
     if (run.phase === "combat") document.body.classList.add("in-combat");
     Sound.click();
   }
@@ -866,6 +898,7 @@
     run.phase = "dying";
     run.deathTimer = 1.15;
     mouse.down = false;
+    resetTouchInput();
     document.body.classList.remove("in-combat");
     addShake(run.sim, 18);
     addScreenFlash(run.sim, "rgba(152, 28, 19, 0.35)", 0.7);
@@ -917,6 +950,7 @@
     el.menuScreen.classList.remove("hidden");
     document.body.classList.remove("in-combat");
     mouse.down = false;
+    resetTouchInput();
     keys.clear();
     updateMenuBest();
     Sound.click();
@@ -964,7 +998,11 @@
   function spawnEnemy(sim, typeId, opts = {}) {
     const def = ZOMBIES[typeId] || ZOMBIES.walker;
     const wave = sim.run ? sim.run.wave : (sim.demo ? 6 : 1);
-    const point = findSpawnPoint(sim, opts.demo ? 330 : 620, opts.demo ? 680 : 920);
+    const point = findSpawnPoint(
+      sim,
+      (opts.demo ? 330 : 620) * VIEW_SCALE,
+      (opts.demo ? 680 : 920) * VIEW_SCALE
+    );
     const hpScale = opts.demo ? 0.62 : 1 + (wave - 1) * 0.155;
     const dmgScale = opts.demo ? 0.5 : 1 + (wave - 1) * 0.065;
     const speedScale = opts.demo ? 0.9 : 1 + Math.min(0.32, wave * 0.013);
@@ -1396,11 +1434,11 @@
       sim.ambientTimer -= dt;
       if (sim.ambientTimer <= 0) {
         sim.ambientTimer = rand(0.12, 0.38);
-        const offX = W / 2 - sim.viewOffset.x;
-        const offY = H / 2 - sim.viewOffset.y;
+        const offX = (W / 2 - sim.viewOffset.x) / VIEW_SCALE;
+        const offY = (H / 2 - sim.viewOffset.y) / VIEW_SCALE;
         addParticle(sim, {
-          x: sim.camera.x - offX + rand(-W * 0.1, W * 1.1),
-          y: sim.camera.y - offY + rand(-H * 0.1, H * 1.1),
+          x: sim.camera.x - offX + rand(-W * 0.1, W * 1.1) / VIEW_SCALE,
+          y: sim.camera.y - offY + rand(-H * 0.1, H * 1.1) / VIEW_SCALE,
           vx: rand(10, 35),
           vy: rand(-5, 10),
           life: rand(2.2, 4.2),
@@ -1602,8 +1640,8 @@
     }
     const cd = skillCooldown(hero, index, lv);
     p.skillCooldowns[index] = cd;
-    const pWorld = screenToWorld(sim, mouse.x, mouse.y);
-    p.angle = Math.atan2(pWorld.y - p.y, pWorld.x - p.x);
+    const aimPoint = getAimPoint(sim);
+    p.angle = Math.atan2(aimPoint.y - p.y, aimPoint.x - p.x);
     const kind = def.kind;
 
     if (kind === "roll") {
@@ -1836,7 +1874,7 @@
     r.inventory[typeId]--;
     updateItemHud();
     updateHud(true);
-    const aim = screenToWorld(r.sim, mouse.x, mouse.y);
+    const aim = getAimPoint(r.sim);
     let dx = aim.x - p.x;
     let dy = aim.y - p.y;
     const d = Math.hypot(dx, dy) || 1;
@@ -1976,8 +2014,8 @@
      --------------------------------------------------------- */
   function screenToWorld(sim, sx, sy) {
     return {
-      x: sim.camera.x + (sx - W / 2 - sim.viewOffset.x),
-      y: sim.camera.y + (sy - H / 2 - sim.viewOffset.y)
+      x: sim.camera.x + (sx - W / 2 - sim.viewOffset.x) / VIEW_SCALE,
+      y: sim.camera.y + (sy - H / 2 - sim.viewOffset.y) / VIEW_SCALE
     };
   }
 
@@ -1988,12 +2026,64 @@
     if (keys.has("KeyS") || keys.has("ArrowDown")) y += 1;
     if (keys.has("KeyA") || keys.has("ArrowLeft")) x -= 1;
     if (keys.has("KeyD") || keys.has("ArrowRight")) x += 1;
+    if (IS_TOUCH) {
+      x += touchInput.moveX;
+      y += touchInput.moveY;
+    }
     const len = Math.hypot(x, y);
-    if (len > 0) {
+    if (len > 1) {
       x /= len;
       y /= len;
     }
     return { x, y };
+  }
+
+  function nearestEnemy(sim, x, y, maxDist) {
+    let best = null;
+    let bestDist = maxDist;
+    for (const e of sim.enemies) {
+      if (e.dead) continue;
+      const d = Math.hypot(e.x - x, e.y - y) - e.r;
+      if (d < bestDist) {
+        bestDist = d;
+        best = e;
+      }
+    }
+    return best;
+  }
+
+  function aimAssistTarget(sim, p, aimAngle, cone, maxDist) {
+    let best = null;
+    let bestScore = Infinity;
+    for (const e of sim.enemies) {
+      if (e.dead) continue;
+      const dx = e.x - p.x;
+      const dy = e.y - p.y;
+      const d = Math.hypot(dx, dy);
+      if (d > maxDist + e.r) continue;
+      const diff = Math.abs(((Math.atan2(dy, dx) - aimAngle + Math.PI * 3) % TAU) - Math.PI);
+      const tolerance = cone + Math.atan2(e.r, Math.max(40, d));
+      if (diff > tolerance) continue;
+      const score = diff * 300 + d * 0.35;
+      if (score < bestScore) {
+        bestScore = score;
+        best = e;
+      }
+    }
+    return best;
+  }
+
+  function getAimPoint(sim) {
+    const p = sim.player;
+    if (IS_TOUCH) {
+      if (touchInput.aiming) {
+        return { x: p.x + Math.cos(p.angle) * 420, y: p.y + Math.sin(p.angle) * 420 };
+      }
+      const target = nearestEnemy(sim, p.x, p.y, 700);
+      if (target) return { x: target.x, y: target.y };
+      return { x: p.x + Math.cos(p.angle) * 340, y: p.y + Math.sin(p.angle) * 340 };
+    }
+    return screenToWorld(sim, mouse.x, mouse.y);
   }
 
   /* ---------------------------------------------------------
@@ -2115,12 +2205,24 @@
 
     if (sim.demo) {
       if (sim.demoAim) p.angle = angleLerp(p.angle, sim.demoAim, Math.min(1, dt * 12));
+    } else if (IS_TOUCH) {
+      if (touchInput.aiming) {
+        const stickAngle = Math.atan2(touchInput.aimY, touchInput.aimX);
+        const target = aimAssistTarget(sim, p, stickAngle, 0.5, 640);
+        const desired = target ? Math.atan2(target.y - p.y, target.x - p.x) : stickAngle;
+        p.angle = angleLerp(p.angle, desired, Math.min(1, dt * 20));
+      }
     } else if (mouse.inside) {
       const aim = screenToWorld(sim, mouse.x, mouse.y);
       p.angle = Math.atan2(aim.y - p.y, aim.x - p.x);
     }
 
-    const shouldFire = sim.demo ? sim.aiFire : mouse.down && run && run.phase === "combat" && !run.paused;
+    const combatReady = run && run.phase === "combat" && !run.paused && App.view === "run" && !App.modal;
+    const shouldFire = sim.demo
+      ? sim.aiFire
+      : IS_TOUCH
+        ? touchInput.firing && combatReady
+        : mouse.down && combatReady;
     if (shouldFire) tryFire(sim);
   }
 
@@ -2825,18 +2927,20 @@
     const shakeX = sim ? cam.shakeX : 0;
     const shakeY = sim ? cam.shakeY : 0;
     return {
-      left: cam.x - W / 2 - ox - shakeX - 100,
-      right: cam.x + W / 2 - ox - shakeX + 100,
-      top: cam.y - H / 2 - oy - shakeY - 100,
-      bottom: cam.y + H / 2 - oy - shakeY + 100
+      left: cam.x - (W / 2 + ox + shakeX) / VIEW_SCALE - 100,
+      right: cam.x + (W / 2 - ox - shakeX) / VIEW_SCALE + 100,
+      top: cam.y - (H / 2 + oy + shakeY) / VIEW_SCALE - 100,
+      bottom: cam.y + (H / 2 - oy - shakeY) / VIEW_SCALE + 100
     };
   }
 
   function worldTransform(g, sim) {
-    const cam = sim ? sim.camera : { x: 0, y: 0 };
+    const cam = sim ? sim.camera : { x: 0, y: 0, shakeX: 0, shakeY: 0 };
     const ox = sim ? sim.viewOffset.x : 0;
     const oy = sim ? sim.viewOffset.y : 0;
-    g.translate(W / 2 + ox - cam.x + cam.shakeX, H / 2 + oy - cam.y + cam.shakeY);
+    g.translate(W / 2 + ox + (cam.shakeX || 0), H / 2 + oy + (cam.shakeY || 0));
+    g.scale(VIEW_SCALE, VIEW_SCALE);
+    g.translate(-cam.x, -cam.y);
   }
 
   function drawTerrain(sim) {
@@ -3992,8 +4096,8 @@
     for (const f of sim.floaters) {
       const alpha = clamp(f.life / f.maxLife, 0, 1);
       ctx.globalAlpha = alpha;
-      ctx.font = `700 ${f.size}px "Rajdhani", "Microsoft YaHei", sans-serif`;
-      ctx.lineWidth = 3;
+      ctx.font = `700 ${f.size / VIEW_SCALE}px "Rajdhani", "Microsoft YaHei", sans-serif`;
+      ctx.lineWidth = 3 / VIEW_SCALE;
       ctx.strokeStyle = "rgba(20, 13, 7, 0.7)";
       ctx.strokeText(f.text, f.x, f.y);
       ctx.fillStyle = f.color;
@@ -4062,6 +4166,7 @@
   }
 
   function drawCrosshair(sim) {
+    if (IS_TOUCH) return;
     if (!run || App.view !== "run" || run.phase !== "combat" || run.paused || App.modal || App.transitioning) return;
     if (!mouse.inside) return;
     const p = run.sim.player;
@@ -4155,6 +4260,7 @@
     ultLabel: null,
     itemSlots: []
   };
+  const touchRefs = { skillBtns: [], ultBtn: null, itemBtns: new Map() };
   let bannerTimer = 0;
 
   const ITEM_SHORT = { frag: "手雷", molotov: "燃烧瓶", cryo: "冷冻雷", decoy: "诱饵" };
@@ -4223,6 +4329,7 @@
     el.hud.setAttribute("aria-hidden", "true");
     document.body.classList.remove("in-combat");
     mouse.down = false;
+    resetTouchInput();
     selectHero(App.selectedHero);
   }
 
@@ -4626,6 +4733,7 @@
 
     refreshWeaponSlots();
     buildItemSlots();
+    buildTouchControls(r);
 
     el.hudWeaponName.textContent = WEAPONS[p.weaponId].fullName;
     el.hudAmmo.textContent = String(p.weaponStates[p.weaponId].ammo);
@@ -4666,6 +4774,167 @@
       const c = slot.querySelector(".item-count");
       if (c) c.textContent = String(count);
     }
+  }
+
+  /* ---------------------------------------------------------
+     Touch controls
+     --------------------------------------------------------- */
+  function buildTouchControls(r) {
+    if (!IS_TOUCH || !el.touchControls) return;
+    const hero = r.hero;
+    el.touchControls.querySelectorAll(".tskill, .tult").forEach((node) => node.remove());
+
+    const skillButtons = hero.skills
+      .map(
+        (s, i) => `
+<button class="tbtn tskill" type="button" data-touch-skill="${i}" style="--skill-color:${hero.color}" aria-label="${s.name}">
+  <span class="tbtn-icon"><svg><use href="#${s.icon}"></use></svg></span>
+  <span class="tbtn-sweep"></span>
+  <span class="tbtn-cd"></span>
+  <span class="tbtn-name">${s.name}</span>
+</button>`
+      )
+      .join("") + `
+<button class="tbtn tult" type="button" data-touch-ult="1" style="--skill-color:${hero.color}" aria-label="${hero.ult.name}">
+  <span class="tbtn-icon"><svg><use href="#${hero.ult.icon}"></use></svg></span>
+  <span class="tbtn-name">${hero.ult.name}</span>
+  <span class="tbtn-charge">0/${hero.ultCost}</span>
+  <span class="tcharge-bar"><i></i></span>
+</button>`;
+    el.touchControls.insertAdjacentHTML("beforeend", skillButtons);
+
+    el.touchItems.innerHTML = ITEM_ORDER.map((id) => {
+      const it = ITEMS[id];
+      return `
+<button class="tbtn titem" type="button" data-touch-item="${id}" style="--item-color:${it.color}" aria-label="${it.name}">
+  <svg><use href="#${it.icon}"></use></svg>
+  <span class="tbtn-count">0</span>
+</button>`;
+    }).join("");
+
+    touchRefs.skillBtns = Array.from(el.touchControls.querySelectorAll("[data-touch-skill]"));
+    touchRefs.ultBtn = el.touchControls.querySelector("[data-touch-ult]");
+    touchRefs.itemBtns = new Map(
+      Array.from(el.touchItems.querySelectorAll("[data-touch-item]")).map((btn) => [btn.dataset.touchItem, btn])
+    );
+    updateTouchHud();
+  }
+
+  function updateTouchHud() {
+    if (!IS_TOUCH || !run) return;
+    const p = run.sim.player;
+    const hero = run.hero;
+
+    for (let i = 0; i < touchRefs.skillBtns.length; i++) {
+      const btn = touchRefs.skillBtns[i];
+      const cd = p.skillCooldowns[i] || 0;
+      const max = skillCooldown(hero, i, p.skillLevels[i]);
+      btn.style.setProperty("--cdp", clamp(cd / max, 0, 1).toFixed(3));
+      btn.classList.toggle("cooling", cd > 0);
+      btn.classList.toggle("ready", cd <= 0);
+      const cdLabel = btn.querySelector(".tbtn-cd");
+      if (cdLabel) cdLabel.textContent = cd > 0 ? (cd < 3 ? cd.toFixed(1) : String(Math.ceil(cd))) : "";
+    }
+
+    const ult = touchRefs.ultBtn;
+    if (ult) {
+      const charge = clamp(p.ultCharge / hero.ultCost, 0, 1);
+      const charged = p.ultCharge >= hero.ultCost;
+      ult.classList.toggle("charged", charged);
+      ult.style.setProperty("--charge", `${charge * 100}%`);
+      const label = ult.querySelector(".tbtn-charge");
+      if (label) label.textContent = charged ? "就绪" : `${Math.floor(p.ultCharge)}/${hero.ultCost}`;
+    }
+
+    for (const [id, btn] of touchRefs.itemBtns) {
+      const count = run.inventory[id] || 0;
+      btn.classList.toggle("empty", count <= 0);
+      const c = btn.querySelector(".tbtn-count");
+      if (c) c.textContent = String(count);
+    }
+
+    const w = WEAPONS[p.weaponId];
+    const ws = p.weaponStates[p.weaponId];
+    const storm = p.stormTimer > 0;
+    el.touchWeaponName.textContent = w.name;
+    el.touchAmmoNow.textContent = storm ? "∞" : String(ws.ammo);
+    el.touchAmmoReserve.textContent = storm ? "∞" : String(ws.reserve);
+
+    const reloading = p.reloadTimer > 0;
+    el.touchReloadBar.parentElement.classList.toggle("active", reloading);
+    if (reloading) {
+      el.touchReloadBar.style.width = `${clamp(1 - p.reloadTimer / p.reloadDuration, 0, 1) * 100}%`;
+    }
+    el.tbtnReload.classList.toggle("active", reloading);
+  }
+
+  function bindTouchStick(base, knob, onMove, onRelease) {
+    if (!base || !knob) return;
+    let pointerId = null;
+    let centerX = 0;
+    let centerY = 0;
+    let radius = 40;
+
+    const reset = () => {
+      pointerId = null;
+      knob.style.transform = "translate(-50%, -50%)";
+      base.classList.remove("active");
+      onRelease();
+    };
+
+    const handleMove = (e) => {
+      if (e.pointerId !== pointerId) return;
+      let dx = e.clientX - centerX;
+      let dy = e.clientY - centerY;
+      const len = Math.hypot(dx, dy);
+      if (len > radius) {
+        dx = (dx / len) * radius;
+        dy = (dy / len) * radius;
+      }
+      knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+      const mag = clamp(len / radius, 0, 1);
+      onMove(dx / radius, dy / radius, mag);
+    };
+
+    base.addEventListener("pointerdown", (e) => {
+      if (pointerId !== null) return;
+      e.preventDefault();
+      pointerId = e.pointerId;
+      const rect = base.getBoundingClientRect();
+      centerX = rect.left + rect.width / 2;
+      centerY = rect.top + rect.height / 2;
+      radius = Math.max(24, rect.width * 0.36);
+      base.classList.add("active");
+      try {
+        base.setPointerCapture(pointerId);
+      } catch (err) {
+        /* noop */
+      }
+      handleMove(e);
+    });
+    base.addEventListener("pointermove", handleMove);
+    base.addEventListener("pointerup", (e) => {
+      if (e.pointerId === pointerId) reset();
+    });
+    base.addEventListener("pointercancel", (e) => {
+      if (e.pointerId === pointerId) reset();
+    });
+    base.addEventListener("lostpointercapture", (e) => {
+      if (e.pointerId === pointerId) reset();
+    });
+  }
+
+  function resetTouchInput() {
+    touchInput.moveX = 0;
+    touchInput.moveY = 0;
+    touchInput.aimX = 0;
+    touchInput.aimY = 0;
+    touchInput.aiming = false;
+    touchInput.firing = false;
+    if (el.moveKnob) el.moveKnob.style.transform = "translate(-50%, -50%)";
+    if (el.aimKnob) el.aimKnob.style.transform = "translate(-50%, -50%)";
+    if (el.moveStick) el.moveStick.classList.remove("active");
+    if (el.aimStick) el.aimStick.classList.remove("active");
   }
 
   function updatePrepTimerUI() {
@@ -4781,6 +5050,7 @@
     }
 
     if (r.phase === "prep") updateShopMeta();
+    updateTouchHud();
   }
 
   /* ---------------------------------------------------------
@@ -5209,6 +5479,7 @@
     if (App.transitioning) return;
     App.modal = name;
     mouse.down = false;
+    resetTouchInput();
     document.body.classList.remove("in-combat");
     if (name === "settings") {
       syncSettingsUI();
@@ -5389,6 +5660,7 @@
     window.addEventListener("blur", () => {
       keys.clear();
       mouse.down = false;
+      resetTouchInput();
     });
 
     canvas.addEventListener("pointerdown", (e) => {
@@ -5407,11 +5679,70 @@
       if (document.hidden) {
         keys.clear();
         mouse.down = false;
+        resetTouchInput();
         if (run && run.phase === "combat" && !run.paused && !App.modal) pauseRun();
       } else {
         App.lastFrame = performance.now();
       }
     });
+
+    if (IS_TOUCH) {
+      bindTouchStick(
+        el.moveStick,
+        el.moveKnob,
+        (nx, ny) => {
+          touchInput.moveX = nx;
+          touchInput.moveY = ny;
+        },
+        () => {
+          touchInput.moveX = 0;
+          touchInput.moveY = 0;
+        }
+      );
+      bindTouchStick(
+        el.aimStick,
+        el.aimKnob,
+        (nx, ny, mag) => {
+          touchInput.aimX = nx;
+          touchInput.aimY = ny;
+          touchInput.aiming = mag > 0.12;
+          touchInput.firing = mag > 0.12 && !!run && run.phase === "combat" && !run.paused && !App.modal;
+        },
+        () => {
+          touchInput.aimX = 0;
+          touchInput.aimY = 0;
+          touchInput.aiming = false;
+          touchInput.firing = false;
+        }
+      );
+
+      el.touchControls.addEventListener("pointerdown", (e) => {
+        const btn = e.target.closest("button");
+        if (!btn) return;
+        e.preventDefault();
+        e.stopPropagation();
+        Sound.init();
+        if (btn.dataset.touchSkill !== undefined) {
+          useSkill(Number(btn.dataset.touchSkill));
+        } else if (btn.dataset.touchUlt !== undefined) {
+          useUltimate();
+        } else if (btn.dataset.touchItem !== undefined) {
+          useItem(btn.dataset.touchItem);
+        } else if (btn === el.tbtnReload) {
+          if (run) startReload(run.sim);
+        } else if (btn === el.tbtnSwitch) {
+          if (run) switchWeapon(1);
+        } else if (btn === el.tbtnPause) {
+          pauseRun();
+        }
+      });
+      el.touchControls.addEventListener("contextmenu", (e) => e.preventDefault());
+
+      window.addEventListener("orientationchange", () => setTimeout(resizeCanvas, 250));
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener("resize", resizeCanvas);
+      }
+    }
 
     el.heroGrid.addEventListener("click", (e) => {
       const card = e.target.closest(".hero-card");
@@ -5514,6 +5845,7 @@
     selectHero(App.selectedHero);
     syncSettingsUI();
     updateMenuBest();
+    if (IS_TOUCH) document.body.classList.add("touch-mode");
     bindEvents();
     setupDemo();
     demo.camera.x = demo.player.x;

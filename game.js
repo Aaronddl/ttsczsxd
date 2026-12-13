@@ -97,6 +97,14 @@
     pauseCash: $("pauseCash"),
     resumeBtn: $("resumeBtn"),
     abandonBtn: $("abandonBtn"),
+    copySaveBtn: $("copySaveBtn"),
+    downloadSaveBtn: $("downloadSaveBtn"),
+    pasteSaveBtn: $("pasteSaveBtn"),
+    importSaveBtn: $("importSaveBtn"),
+    saveFileInput: $("saveFileInput"),
+    loadSaveModal: $("loadSaveModal"),
+    loadSaveInput: $("loadSaveInput"),
+    loadSaveConfirm: $("loadSaveConfirm"),
     gameOverScreen: $("gameOverScreen"),
     gameoverQuote: $("gameoverQuote"),
     finalWave: $("finalWave"),
@@ -734,8 +742,46 @@
     return r;
   }
 
-  function startRun(heroId) {
+  function applySaveSnapshot(r, snap) {
+    const p = r.sim.player;
+    r.wave = Math.max(1, Math.floor(Number(snap.wave) || 1));
+    r.cash = Math.max(0, Math.floor(Number(snap.cash) || 0));
+    r.xp = Math.max(0, Math.floor(Number(snap.xp) || 0));
+    for (const id of Object.keys(r.inventory)) {
+      const stored = snap.inventory && Number(snap.inventory[id]);
+      r.inventory[id] = Number.isFinite(stored) ? Math.max(0, Math.min(ITEMS[id].max, Math.floor(stored))) : 0;
+    }
+    const owned = Array.isArray(snap.owned) ? snap.owned.filter((id) => WEAPONS[id]) : [];
+    if (!owned.includes("pistol")) owned.unshift("pistol");
+    r.owned = owned.slice();
+    p.weaponStates = {};
+    for (const id of r.owned) {
+      const w = WEAPONS[id];
+      p.weaponStates[id] = { ammo: w.mag, reserve: w.reserve };
+    }
+    if (WEAPONS[snap.weapon] && r.owned.includes(snap.weapon)) p.weaponId = snap.weapon;
+    r.armorUpgrades = Math.max(0, Math.min(3, Math.floor(Number(snap.armorUpgrades) || 0)));
+    p.maxArmor = r.hero.armor + r.armorUpgrades * 25;
+    p.armor = clamp(Number(snap.armor) || 0, 0, p.maxArmor);
+    p.hp = clamp(Number(snap.hp) || r.hero.hp, 1, p.maxHp);
+    if (Array.isArray(snap.skillLevels)) {
+      p.skillLevels = p.skillLevels.map((level, i) => {
+        const stored = Math.floor(Number(snap.skillLevels[i]));
+        return Number.isFinite(stored) ? clamp(stored, 1, 5) : level;
+      });
+    }
+    if (snap.stats && typeof snap.stats === "object") {
+      for (const key of Object.keys(r.sim.stats)) {
+        const stored = Math.floor(Number(snap.stats[key]));
+        if (Number.isFinite(stored)) r.sim.stats[key] = Math.max(0, stored);
+      }
+    }
+    if (Number.isFinite(Number(snap.seed))) r.sim.seed = Math.floor(Number(snap.seed));
+  }
+
+  function startRun(heroId, snapshot) {
     run = createRun(heroId);
+    if (snapshot) applySaveSnapshot(run, snapshot);
     App.view = "run";
     el.menuScreen.classList.add("hidden");
     el.heroScreen.classList.add("hidden");
@@ -748,7 +794,7 @@
     updateHud(true);
     document.body.classList.add("in-combat");
     run.sim.player.invuln = 2;
-    startWave(run, 1);
+    startWave(run, run.wave || 1);
     updateMenuBest();
     showToast("行动开始 · 击杀感染者获取补给", "gold");
   }
@@ -899,6 +945,148 @@
     resetTouchInput();
     if (run.phase === "combat") document.body.classList.add("in-combat");
     Sound.click();
+  }
+
+  /* ---------------------------------------------------------
+     Save export
+     --------------------------------------------------------- */
+  function buildSaveSnapshot() {
+    const p = run.sim.player;
+    return {
+      v: SAVE_VERSION,
+      savedAt: new Date().toISOString(),
+      hero: run.hero.id,
+      wave: run.wave,
+      cash: run.cash,
+      xp: run.xp,
+      inventory: { ...run.inventory },
+      owned: run.owned.slice(),
+      armorUpgrades: run.armorUpgrades,
+      weapon: p.weaponId,
+      hp: Math.round(p.hp),
+      armor: Math.round(p.armor),
+      skillLevels: p.skillLevels.slice(),
+      stats: { ...run.sim.stats },
+      seed: run.sim.seed
+    };
+  }
+
+  function saveChecksum(text) {
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) {
+      hash ^= text.charCodeAt(i);
+      hash = Math.imul(hash, 0x01000193);
+    }
+    return (hash >>> 0).toString(16).padStart(8, "0");
+  }
+
+  function encodeSaveCode(snapshot) {
+    const bytes = new TextEncoder().encode(JSON.stringify(snapshot));
+    let binary = "";
+    for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+    const payload = btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    return `ZT1-${payload}-${saveChecksum(payload)}`;
+  }
+
+  async function copySaveCode() {
+    if (!run || !run.paused) return;
+    const code = encodeSaveCode(buildSaveSnapshot());
+    let ok = false;
+    if (navigator.clipboard && window.isSecureContext) {
+      try {
+        await navigator.clipboard.writeText(code);
+        ok = true;
+      } catch (err) {
+        ok = false;
+      }
+    }
+    if (!ok) {
+      const area = document.createElement("textarea");
+      area.value = code;
+      area.setAttribute("readonly", "");
+      area.style.cssText = "position:fixed;top:-9999px;left:-9999px;opacity:0";
+      document.body.appendChild(area);
+      area.select();
+      try {
+        ok = document.execCommand("copy");
+      } catch (err) {
+        ok = false;
+      }
+      area.remove();
+    }
+    if (ok) showToast("存档码已复制到剪贴板", "success");
+    else window.prompt("自动复制失败，请手动复制存档码：", code);
+  }
+
+  function downloadSaveFile() {
+    if (!run || !run.paused) return;
+    const snapshot = buildSaveSnapshot();
+    const code = encodeSaveCode(snapshot);
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+    const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
+    const content = [
+      "逃脱尸潮：战术行动 · 行动存档",
+      "==================================",
+      `存档版本: ${SAVE_VERSION}`,
+      `保存时间: ${now.toLocaleString("zh-CN", { hour12: false })}`,
+      `干员: ${run.hero.name}（${run.hero.codename}）`,
+      `波次: ${snapshot.wave}`,
+      `战地资金: $${snapshot.cash}`,
+      `累计击杀: ${snapshot.stats.kills}`,
+      "",
+      "存档码（请完整复制以下单行文本）:",
+      code,
+      ""
+    ].join("\r\n");
+    const blob = new Blob(["\ufeff" + content], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `zombie-tide-save-w${pad(snapshot.wave)}-${stamp}.txt`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast("存档文件已开始下载", "success");
+  }
+
+  function parseSaveCode(raw) {
+    const match = /ZT1-([A-Za-z0-9_-]+)-([0-9a-f]{8})/.exec(String(raw || ""));
+    if (!match) return { error: "未找到有效的存档码" };
+    if (saveChecksum(match[1]) !== match[2]) return { error: "存档码校验失败，请确认已完整复制" };
+    let snapshot;
+    try {
+      const bin = atob(match[1].replace(/-/g, "+").replace(/_/g, "/"));
+      snapshot = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))));
+    } catch (err) {
+      return { error: "存档码内容损坏，无法解析" };
+    }
+    if (!snapshot || typeof snapshot !== "object") return { error: "存档码内容无效" };
+    if (snapshot.v !== SAVE_VERSION) return { error: `存档版本不匹配（当前版本 ${SAVE_VERSION}）` };
+    if (!HEROES.some((h) => h.id === snapshot.hero)) return { error: "存档中的干员信息无效" };
+    const wave = Math.floor(Number(snapshot.wave));
+    if (!Number.isFinite(wave) || wave < 1) return { error: "存档波次数据无效" };
+    snapshot.wave = wave;
+    return { snapshot };
+  }
+
+  function loadSaveFromText(text) {
+    if (App.transitioning) return;
+    const result = parseSaveCode(text);
+    if (result.error) {
+      showToast(result.error, "error");
+      Sound.error();
+      return;
+    }
+    const snapshot = result.snapshot;
+    if (App.modal) closeModal();
+    App.selectedHero = snapshot.hero;
+    Sound.init();
+    screenTransition(() => {
+      startRun(snapshot.hero, snapshot);
+      showToast(`存档已载入 · WAVE ${pad2(snapshot.wave)}`, "gold");
+    });
   }
 
   function killPlayer() {
@@ -6052,6 +6240,9 @@
     } else if (name === "codex") {
       el.codexModal.classList.remove("hidden");
       renderCodex();
+    } else if (name === "load") {
+      el.loadSaveModal.classList.remove("hidden");
+      el.loadSaveInput.focus();
     }
     Sound.click();
   }
@@ -6060,6 +6251,7 @@
     if (!App.modal) return;
     if (App.modal === "settings") el.settingsModal.classList.add("hidden");
     if (App.modal === "codex") el.codexModal.classList.add("hidden");
+    if (App.modal === "load") el.loadSaveModal.classList.add("hidden");
     App.modal = null;
     if (run && run.phase === "combat" && !run.paused) document.body.classList.add("in-combat");
     Sound.click();
@@ -6377,7 +6569,38 @@
     });
     el.deployBtn.addEventListener("click", startDeployment);
 
+    el.pasteSaveBtn.addEventListener("click", () => {
+      if (App.view !== "menu" || App.transitioning) return;
+      Sound.init();
+      el.loadSaveInput.value = "";
+      openModal("load");
+    });
+    el.importSaveBtn.addEventListener("click", () => {
+      if (App.view !== "menu" || App.transitioning) return;
+      Sound.init();
+      el.saveFileInput.value = "";
+      el.saveFileInput.click();
+    });
+    el.saveFileInput.addEventListener("change", async () => {
+      const file = el.saveFileInput.files && el.saveFileInput.files[0];
+      if (!file) return;
+      try {
+        loadSaveFromText(await file.text());
+      } catch (err) {
+        showToast("读取存档文件失败", "error");
+      }
+    });
+    el.loadSaveConfirm.addEventListener("click", () => loadSaveFromText(el.loadSaveInput.value));
+    el.loadSaveInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        loadSaveFromText(el.loadSaveInput.value);
+      }
+    });
+
     el.resumeBtn.addEventListener("click", resumeRun);
+    el.copySaveBtn.addEventListener("click", copySaveCode);
+    el.downloadSaveBtn.addEventListener("click", downloadSaveFile);
     el.abandonBtn.addEventListener("click", () => {
       if (!run) return;
       if (window.confirm("确定放弃本次行动并返回主菜单吗？")) {

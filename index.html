@@ -44,6 +44,8 @@
     <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></symbol>
     <symbol id="i-reload" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/></symbol>
     <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 8h13"/><path d="M14 4l4 4-4 4"/><path d="M20 16H7"/><path d="M10 12l-4 4 4 4"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v6h7V3"/><path d="M8 21v-7h8v7"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 20h16"/></symbol>
   </svg>
 
   <div id="app">
@@ -189,12 +191,22 @@
           <p class="menu-desc">隔离区已经失守。你是沙海中的最后一道火力线。搜集军备、强化技能，守住一波，再撑过下一波。</p>
 
           <div class="menu-actions">
-            <button class="btn btn-primary menu-start" data-action="start">
-              <span class="btn-corner"></span>
-              <span class="btn-main">开始游戏</span>
-              <span class="btn-sub">ENTER THE DESERT</span>
-              <svg><use href="#i-arrow"></use></svg>
-            </button>
+            <div class="menu-primary-stack">
+              <button class="btn btn-primary menu-start" data-action="start">
+                <span class="btn-corner"></span>
+                <span class="btn-main">新游戏</span>
+                <span class="btn-sub">NEW OPERATION</span>
+                <svg><use href="#i-arrow"></use></svg>
+              </button>
+              <div class="menu-save-actions">
+                <button id="pasteSaveBtn" class="btn btn-ghost" type="button">
+                  <svg><use href="#i-save"></use></svg>粘贴存档码
+                </button>
+                <button id="importSaveBtn" class="btn btn-ghost" type="button">
+                  <svg><use href="#i-download"></use></svg>导入存档
+                </button>
+              </div>
+            </div>
             <div class="menu-sub-actions">
               <button class="btn btn-ghost" data-open="settings">
                 <svg><use href="#i-settings"></use></svg>
@@ -354,6 +366,17 @@
           <button class="btn btn-ghost" data-open="settings">设置</button>
           <button id="abandonBtn" class="btn btn-danger">放弃行动</button>
         </div>
+        <div class="pause-save">
+          <div class="pause-save-label"><span>战术存档</span><small>EXPORT SAVE</small></div>
+          <div class="pause-actions">
+            <button id="copySaveBtn" class="btn btn-ghost" type="button">
+              <svg><use href="#i-save"></use></svg>复制存档码
+            </button>
+            <button id="downloadSaveBtn" class="btn btn-ghost" type="button">
+              <svg><use href="#i-download"></use></svg>下载存档
+            </button>
+          </div>
+        </div>
         <span class="pause-hint">按 <kbd>ESC</kbd> 继续</span>
       </div>
     </div>
@@ -448,6 +471,31 @@
       </div>
     </div>
 
+    <div id="loadSaveModal" class="modal hidden">
+      <div class="modal-backdrop" data-close="load"></div>
+      <div class="modal-card load-card">
+        <header class="modal-head">
+          <div>
+            <div class="eyebrow"><span></span> RESTORE OPERATION</div>
+            <h2>粘贴存档码</h2>
+          </div>
+          <button class="round-btn" data-close="load" aria-label="关闭">
+            <svg><use href="#i-close"></use></svg>
+          </button>
+        </header>
+        <div class="load-body">
+          <p>粘贴由暂停菜单导出的存档码，载入后将从存档波次重新开始战斗。</p>
+          <textarea id="loadSaveInput" class="save-input" placeholder="ZT1-..." spellcheck="false" autocomplete="off"></textarea>
+          <p class="save-input-hint">存档码以 ZT1- 开头并附带校验和，请完整粘贴；按 Enter 可直接载入。</p>
+          <button id="loadSaveConfirm" class="btn btn-primary load-confirm" type="button">
+            <span class="btn-main">载入存档</span>
+            <span class="btn-sub">RESTORE SAVE</span>
+            <svg><use href="#i-arrow"></use></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
     <div id="codexModal" class="modal hidden">
       <div class="modal-backdrop" data-close="codex"></div>
       <div class="modal-card codex-card">
@@ -473,6 +521,7 @@
     <div id="toastWrap" class="toast-wrap"></div>
     <div id="screenFader" class="screen-fader"></div>
     <pre id="fatalError" class="fatal-error hidden"></pre>
+    <input id="saveFileInput" type="file" accept=".txt,text/plain" hidden>
   </div>
 
   <script src="data.js"></script>

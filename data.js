@@ -74,6 +74,29 @@
         { id: "blink", name: "相位迁跃", icon: "i-blink", kind: "blink", cd: 11, cdStep: 0.6, desc: "跃迁至瞄准位置，并在原地留下冰爆。", detail: (lv) => `距离 ${250 + lv * 22} · 冰爆伤害 ${50 + lv * 14} · 冷却 ${(11 - (lv - 1) * 0.6).toFixed(1)} 秒` }
       ],
       ult: { name: "绝对零度", icon: "i-zero", kind: "zero", desc: "冻结全场感染者，并造成一次低温碎裂伤害。", detail: (lv) => `冻结 ${(4 + lv * 0.5).toFixed(1)} 秒 · 全场伤害 ${38 + lv * 19}` }
+    },
+    {
+      id: "darkiron",
+      index: "04",
+      name: "暗铁",
+      en: "DARK IRON",
+      codename: "黑域守望",
+      role: "能量壁垒",
+      color: "#a78bfa",
+      rgb: "167, 139, 250",
+      intro: "用暗铁装甲封存幽能的流亡守卫。以冲击波撕开包围，让胆敢近身的感染者付出反噬的代价。",
+      hp: 150,
+      armor: 100,
+      speed: 200,
+      damageReduction: 0,
+      reloadMult: 0.95,
+      ultCost: 21,
+      stats: { firepower: 72, mobility: 58, defense: 94 },
+      skills: [
+        { id: "pulse", name: "推式", icon: "i-pulse", kind: "pulse", cd: 20, cdStep: 1.4, desc: "向准心方向发射能量冲击波，击退沿途敌人并造成少量伤害。", detail: (lv) => `伤害 ${30 + lv * 10} · 击退 ${150 + lv * 20} · 冷却 ${(20 - (lv - 1) * 1.4).toFixed(1)} 秒` },
+        { id: "backlash", name: "反噬", icon: "i-backlash", kind: "backlash", cd: 22, cdStep: 1.6, desc: "释放后 10 秒内，敌人对玩家造成伤害时会承受 120% 的反噬伤害。", detail: (lv) => `持续 10 秒 · 反伤 120% · 冷却 ${(22 - (lv - 1) * 1.6).toFixed(1)} 秒` }
+      ],
+      ult: { name: "黑盾", icon: "i-blackshield", kind: "blackshield", desc: "在身边形成环绕的能量盾，阻挡所有敌人与敌方近战、远程攻击。", detail: (lv) => `持续 ${(6 + lv * 1.2).toFixed(1)} 秒 · 阻挡一切侵入` }
     }
   ];
 
@@ -333,6 +356,7 @@
       xp: 10,
       color: "#5c6b49",
       skin: "#84916c",
+      threat: true,
       desc: "膨胀的肌肉和骨板让它像一堵会移动的墙。近身攻击极痛。"
     },
     boss: {
@@ -347,6 +371,7 @@
       color: "#7b3f2d",
       skin: "#b46d4f",
       boss: true,
+      threat: true,
       desc: "被沙暴与感染共同改造的怪物。每 5 波出现，会以冲击波震碎周围的一切。"
     }
   };

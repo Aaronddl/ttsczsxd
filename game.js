@@ -1891,6 +1891,7 @@
     const lv = p.skillLevels[index];
     if (def.kind === "repair" && p.repairing) {
       p.repairing = false;
+      p.skillCooldowns[index] = skillCooldown(hero, index, lv);
       addFeed("<b>自维修</b> 已停止");
       Sound.click();
       updateHud(true);
@@ -1909,7 +1910,7 @@
       return;
     }
     const cd = skillCooldown(hero, index, lv);
-    p.skillCooldowns[index] = cd;
+    if (def.kind !== "repair") p.skillCooldowns[index] = cd;
     const aimPoint = getAimPoint(sim);
     p.angle = Math.atan2(aimPoint.y - p.y, aimPoint.x - p.x);
     const kind = def.kind;
@@ -2127,12 +2128,12 @@
       addFeed("<b>自维修</b> 已启动 · 维修期间无法使用武器");
       Sound.skill("barrier");
     } else if (kind === "agent") {
-      p.droneTimer = 27;
+      p.droneTimer = 16;
       p.droneFireCd = 0;
       p.dronePhase = 0;
       p.droneX = p.x + 30;
       p.droneY = p.y - 28;
-      p.skillCooldowns[1] = 27;
+      p.skillCooldowns[1] = 16;
       addRing(sim, p.x, p.y - 20, "rgba(143, 226, 255, 0.55)", 42, 0.5, 2);
       for (let i = 0; i < 12; i++) {
         addParticle(sim, {
@@ -2146,7 +2147,7 @@
           type: "spark"
         });
       }
-      addFeed("<b>代理</b> 无人机已部署 · 持续 30 秒");
+      addFeed("<b>代理</b> 无人机已部署 · 持续 16 秒");
       Sound.skill("focus");
     }
     updateHud(true);
@@ -2242,7 +2243,10 @@
       p.angle = Math.atan2(aimPoint.y - p.y, aimPoint.x - p.x);
       p.laserTimer = 10;
       p.laserTick = 0;
-      p.repairing = false;
+      if (p.repairing) {
+        p.repairing = false;
+        p.skillCooldowns[0] = skillCooldown(hero, 0, p.skillLevels[0]);
+      }
       addScreenFlash(sim, "rgba(127, 214, 255, 0.22)", 0.45);
       addRing(sim, p.x, p.y, "rgba(150, 230, 255, 0.7)", 78, 0.7, 3);
       for (let i = 0; i < 44; i++) {
@@ -2540,6 +2544,7 @@
       }
       if (p.hp >= p.maxHp) {
         p.repairing = false;
+        p.skillCooldowns[0] = skillCooldown(sim.hero, 0, p.skillLevels[0]);
         addRing(sim, p.x, p.y, "rgba(150, 255, 220, 0.55)", 50, 0.4, 2);
         addFeed("<b>自维修</b> 完成 · 生命值已满");
       }

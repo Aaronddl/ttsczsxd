@@ -839,10 +839,14 @@ kbd {
 
 .hero-grid {
   flex: 1;
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   align-items: center;
-  justify-content: center;
-  gap: clamp(12px, 1.8vw, 26px);
+  justify-items: center;
+  gap: clamp(10px, 1.4vw, 24px);
+  width: 100%;
+  max-width: 2200px;
+  margin: 0 auto;
   min-height: 0;
   padding: 22px 0;
 }
@@ -852,7 +856,8 @@ kbd {
   position: relative;
   display: flex;
   flex-direction: column;
-  width: min(19%, 354px);
+  width: 100%;
+  max-width: 340px;
   height: min(57vh, 590px);
   min-height: 385px;
   border: 1px solid rgba(239, 221, 183, 0.13);
@@ -872,6 +877,7 @@ kbd {
 .hero-card:nth-child(3) { animation-delay: 0.21s; }
 .hero-card:nth-child(4) { animation-delay: 0.29s; }
 .hero-card:nth-child(5) { animation-delay: 0.37s; }
+.hero-card:nth-child(6) { animation-delay: 0.45s; }
 
 .hero-card:hover {
   opacity: 1;
@@ -3330,7 +3336,8 @@ input[type="range"]::-webkit-slider-thumb {
   }
 
   .hero-card {
-    width: min(19%, 330px);
+    width: 100%;
+    max-width: 300px;
   }
 
   .hero-desc,
@@ -3413,13 +3420,19 @@ input[type="range"]::-webkit-slider-thumb {
   }
 
   .hero-grid {
+    display: flex;
     flex: none;
     flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 12px;
     padding: 18px 0;
   }
 
   .hero-card {
+    flex: 0 0 auto;
     width: min(520px, 100%);
+    max-width: none;
     height: 175px;
     min-height: 175px;
     display: grid;
@@ -4750,21 +4763,33 @@ body.touch-mode .round-btn {
   }
 }
 
-/* Landscape phones: show all three operators side by side */
+/* Landscape phones: horizontally scrollable operator row */
 @media (orientation: landscape) and (max-height: 430px) {
   body.touch-mode .hero-grid {
+    display: flex;
     flex: 1;
     flex-direction: row;
     align-items: stretch;
+    justify-content: flex-start;
     gap: 8px;
     min-height: 0;
-    padding: 6px 0;
-    overflow: visible;
+    width: 100%;
+    padding: 6px 2px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    touch-action: pan-x;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  body.touch-mode .hero-grid::-webkit-scrollbar {
+    display: none;
   }
 
   body.touch-mode .hero-card {
-    flex: 1 1 0;
-    width: auto;
+    flex: 0 0 148px;
+    width: 148px;
+    max-width: none;
     height: auto;
     min-height: 0;
     display: flex;

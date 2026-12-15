@@ -166,6 +166,18 @@
 
   const BLACK_SHIELD_R = 70;
 
+  const ANNIH_GUN_ID = "annihgun";
+  const GRAV_CORE_LIFE = 5;
+  const GRAV_CORE_PULL_R = 265;
+  const GRAV_CORE_DAMAGE = 25;
+  const BLAST_CORE_FUSE = 1;
+  const BLAST_CORE_R = 180;
+  const BLAST_CORE_DAMAGE = 400;
+  const ANNIH_PULL_R = 250;
+  const ANNIH_PULL_TIME = 0.32;
+  const ANNIH_BLAST_R = 160;
+  const ANNIH_BLAST_DAMAGE = 200;
+
   const IS_TOUCH = (() => {
     try {
       return window.matchMedia("(pointer: coarse)").matches ||
@@ -366,7 +378,8 @@
         shotgun: [0.11, 780, 0.08, 62],
         rifle: [0.045, 1280, 0.045, 88],
         sniper: [0.16, 560, 0.09, 48],
-        minigun: [0.028, 1600, 0.022, 105]
+        minigun: [0.028, 1600, 0.022, 105],
+        annihgun: [0.16, 1080, 0.09, 62]
       };
       const m = map[id] || map.pistol;
       noise(m[0], m[1], m[2], "bandpass");
@@ -628,6 +641,7 @@
       walkTime: 0,
       dustTimer: 0,
       weaponId: "pistol",
+      prevWeaponId: "",
       weaponStates: {
         pistol: { ammo: WEAPONS.pistol.mag, reserve: WEAPONS.pistol.reserve }
       },
@@ -682,6 +696,8 @@
       flashes: [],
       zones: [],
       decoys: [],
+      cores: [],
+      annihBlasts: [],
       groundMarks: [],
       tracks: [],
       cactusCache: new Map(),
@@ -761,7 +777,9 @@
       const stored = snap.inventory && Number(snap.inventory[id]);
       r.inventory[id] = Number.isFinite(stored) ? Math.max(0, Math.min(ITEMS[id].max, Math.floor(stored))) : 0;
     }
-    const owned = Array.isArray(snap.owned) ? snap.owned.filter((id) => WEAPONS[id]) : [];
+    const owned = Array.isArray(snap.owned)
+      ? snap.owned.filter((id) => WEAPONS[id] && WEAPON_ORDER.includes(id))
+      : [];
     if (!owned.includes("pistol")) owned.unshift("pistol");
     r.owned = owned.slice();
     p.weaponStates = {};
@@ -827,6 +845,8 @@
     r.sim.waves = [];
     r.sim.zones = [];
     r.sim.decoys = [];
+    r.sim.cores = [];
+    r.sim.annihBlasts = [];
     r.sim.pickups = [];
     r.sim.clearTimer = 0;
 
@@ -892,6 +912,8 @@
     r.sim.waves = [];
     r.sim.zones = [];
     r.sim.decoys = [];
+    r.sim.cores = [];
+    r.sim.annihBlasts = [];
     r.sim.player.stormTimer = 0;
     r.sim.player.fortressTimer = 0;
     r.sim.player.focusTimer = 0;
@@ -920,7 +942,7 @@
     p.reloadTimer = 0;
     for (const id of Object.keys(p.weaponStates)) {
       const w = WEAPONS[id];
-      if (!w) continue;
+      if (!w || id === ANNIH_GUN_ID) continue;
       p.weaponStates[id].ammo = w.mag;
       p.weaponStates[id].reserve = w.reserve;
     }
@@ -978,7 +1000,7 @@
       inventory: { ...run.inventory },
       owned: run.owned.slice(),
       armorUpgrades: run.armorUpgrades,
-      weapon: p.weaponId,
+      weapon: p.weaponId === ANNIH_GUN_ID ? p.prevWeaponId || "pistol" : p.weaponId,
       hp: Math.round(p.hp),
       armor: Math.round(p.armor),
       skillLevels: p.skillLevels.slice(),
@@ -1113,6 +1135,9 @@
     p.repairing = false;
     p.droneTimer = 0;
     p.laserTimer = 0;
+    disposeUltWeapon(run.sim, true);
+    run.sim.cores = [];
+    run.sim.annihBlasts = [];
     run.phase = "dying";
     run.deathTimer = 1.15;
     mouse.down = false;
@@ -1739,6 +1764,7 @@
   function startReload(sim) {
     const p = sim.player;
     if (p.reloadTimer > 0 || p.stormTimer > 0 || p.repairing || p.laserTimer > 0) return;
+    if (p.weaponId === ANNIH_GUN_ID) return;
     const w = WEAPONS[p.weaponId];
     const ws = p.weaponStates[p.weaponId];
     if (!ws || ws.ammo >= w.mag || ws.reserve <= 0) return;
@@ -1758,6 +1784,44 @@
     ws.reserve -= take;
   }
 
+  function disposeUltWeapon(sim, silent) {
+    const p = sim.player;
+    if (!p.weaponStates[ANNIH_GUN_ID]) return;
+    delete p.weaponStates[ANNIH_GUN_ID];
+    const fallback = p.prevWeaponId && WEAPON_ORDER.includes(p.prevWeaponId) && p.weaponStates[p.prevWeaponId]
+      ? p.prevWeaponId
+      : WEAPON_ORDER.find((id) => p.weaponStates[id]) || "pistol";
+    if (p.weaponId === ANNIH_GUN_ID) {
+      p.weaponId = fallback;
+      p.reloadTimer = 0;
+      p.fireCooldown = 0.25;
+      p.bloom = 0;
+    }
+    p.prevWeaponId = "";
+    if (!silent) {
+      addRing(sim, p.x, p.y, "rgba(197, 107, 255, 0.6)", 52, 0.42, 2);
+      for (let i = 0; i < 20; i++) {
+        const a = rand(0, TAU);
+        addParticle(sim, {
+          x: p.x + Math.cos(a) * rand(4, 16),
+          y: p.y + Math.sin(a) * rand(4, 16),
+          vx: Math.cos(a) * rand(40, 160),
+          vy: Math.sin(a) * rand(40, 160),
+          life: rand(0.25, 0.6),
+          size: rand(1, 3.4),
+          color: "rgba(214, 160, 255, 0.8)",
+          type: "spark"
+        });
+      }
+      addFeed("<b>湮灭特种步枪</b> 弹药耗尽 · 已自行销毁");
+      Sound.empty();
+    }
+    if (run && run.sim === sim) {
+      refreshWeaponSlots();
+      updateHud(true);
+    }
+  }
+
   function tryFire(sim) {
     const p = sim.player;
     if (p.dead || p.reloadTimer > 0 || p.fireCooldown > 0) return;
@@ -1766,8 +1830,13 @@
     const ws = p.weaponStates[p.weaponId];
     if (!ws) return;
     const storm = p.stormTimer > 0;
+    const annih = w.id === ANNIH_GUN_ID;
 
     if (!storm && ws.ammo <= 0) {
+      if (annih) {
+        disposeUltWeapon(sim, true);
+        return;
+      }
       if (ws.reserve > 0) startReload(sim);
       else Sound.empty();
       return;
@@ -1783,7 +1852,15 @@
     const dmg = w.damage * focusMult * (storm ? 1.12 : 1);
     const pellets = w.pellets || 1;
     const spreadBase = w.spread + p.bloom + (p.moving > 0.2 ? 0.012 : 0);
-    const color = focus ? "#ffe0a0" : hero.id === "frost" ? "#9ff7eb" : hero.id === "bastion" ? "#d6ec9d" : "#ffd08a";
+    const color = focus
+      ? "#ffe0a0"
+      : hero.id === "frost"
+        ? "#9ff7eb"
+        : hero.id === "bastion"
+          ? "#d6ec9d"
+          : hero.id === "annihilate"
+            ? "#ddb0ff"
+            : "#ffd08a";
 
     for (let i = 0; i < pellets; i++) {
       const a = p.angle + (Math.random() - 0.5) * spreadBase * 2 + (pellets > 1 ? rand(-0.08, 0.08) : 0);
@@ -1802,8 +1879,9 @@
         knock: w.knock || 0,
         life: w.range / w.bulletSpeed,
         maxLife: w.range / w.bulletSpeed,
-        width: w.id === "sniper" ? 2.6 : w.id === "shotgun" ? 1.4 : 1.8,
+        width: w.id === "sniper" ? 2.6 : w.id === "shotgun" ? 1.4 : w.id === ANNIH_GUN_ID ? 2.4 : 1.8,
         color,
+        annih: annih,
         hitIds: [],
         dead: false,
         fromPlayer: true
@@ -1812,7 +1890,7 @@
 
     const muzzleX = p.x + Math.cos(p.angle) * (w.gunLength + 3);
     const muzzleY = p.y + Math.sin(p.angle) * (w.gunLength + 3);
-    addMuzzleFlash(sim, muzzleX, muzzleY, p.angle, w.id === "shotgun" || w.id === "sniper" ? 1.45 : 1);
+    addMuzzleFlash(sim, muzzleX, muzzleY, p.angle, w.id === "shotgun" || w.id === "sniper" || w.id === ANNIH_GUN_ID ? 1.45 : 1);
 
     for (let i = 0; i < 4; i++) {
       addParticle(sim, {
@@ -1822,7 +1900,7 @@
         vy: Math.sin(p.angle + rand(-0.5, 0.5)) * rand(70, 180),
         life: rand(0.08, 0.2),
         size: rand(1.2, 3.8),
-        color: "rgba(255, 205, 114, 0.75)",
+        color: annih ? "rgba(214, 160, 255, 0.85)" : "rgba(255, 205, 114, 0.75)",
         type: "spark",
         drag: 0.85
       });
@@ -1850,7 +1928,9 @@
     sim.stats.shots += pellets;
     Sound.shoot(w.id);
 
-    if (!storm && ws.ammo <= 0) {
+    if (annih) {
+      if (ws.ammo <= 0) disposeUltWeapon(sim, false);
+    } else if (!storm && ws.ammo <= 0) {
       if (ws.reserve > 0) startReload(sim);
       else {
         addFeed("弹药耗尽 · 请切换武器");
@@ -1862,6 +1942,7 @@
   function switchWeapon(dir) {
     if (!run || run.phase !== "combat" || run.paused) return;
     const p = run.sim.player;
+    if (p.weaponId === ANNIH_GUN_ID) return;
     const owned = WEAPON_ORDER.filter((id) => p.weaponStates[id]);
     if (owned.length <= 1) return;
     let idx = owned.indexOf(p.weaponId);
@@ -2149,6 +2230,42 @@
       }
       addFeed("<b>代理</b> 无人机已部署 · 持续 16 秒");
       Sound.skill("focus");
+    } else if (kind === "gravcore" || kind === "blastcore") {
+      const isBlast = kind === "blastcore";
+      let dx = aimPoint.x - p.x;
+      let dy = aimPoint.y - p.y;
+      const d = Math.hypot(dx, dy) || 1;
+      const dist = clamp(d, 90, 480);
+      sim.projectiles.push({
+        type: kind,
+        sx: p.x,
+        sy: p.y,
+        x: p.x,
+        y: p.y,
+        tx: p.x + (dx / d) * dist,
+        ty: p.y + (dy / d) * dist,
+        t: 0,
+        duration: 0.46,
+        spin: isBlast ? 2.6 : -2.2
+      });
+      addRing(sim, p.x, p.y, isBlast ? "rgba(255, 130, 226, 0.6)" : "rgba(197, 147, 255, 0.6)", 34, 0.3, 2);
+      for (let i = 0; i < 14; i++) {
+        const a = p.angle + rand(-0.6, 0.6);
+        addParticle(sim, {
+          x: p.x + Math.cos(p.angle) * 14,
+          y: p.y + Math.sin(p.angle) * 14,
+          vx: Math.cos(a) * rand(60, 180),
+          vy: Math.sin(a) * rand(60, 180),
+          life: rand(0.16, 0.4),
+          size: rand(1.2, 3.2),
+          color: isBlast ? "rgba(255, 165, 235, 0.85)" : "rgba(213, 170, 255, 0.85)",
+          type: "spark"
+        });
+      }
+      addFeed(isBlast
+        ? "<b>核心引爆</b> · 湮灭核心已投出 · 1 秒后引爆"
+        : "<b>核心引力</b> · 湮灭核心已投出 · 持续 5 秒");
+      Sound.skill(isBlast ? "throw" : "barrier");
     }
     updateHud(true);
   }
@@ -2263,6 +2380,46 @@
         });
       }
       addFeed("<b>E13协议</b> 激光武器已解锁 · 7 秒");
+    } else if (kind === "annihilate") {
+      const existing = p.weaponStates[ANNIH_GUN_ID];
+      if (existing) {
+        existing.ammo = WEAPONS[ANNIH_GUN_ID].mag;
+        if (p.weaponId !== ANNIH_GUN_ID) {
+          p.prevWeaponId = p.weaponId;
+          p.weaponId = ANNIH_GUN_ID;
+          p.bloom = 0;
+          refreshWeaponSlots();
+        }
+        p.reloadTimer = 0;
+        p.fireCooldown = Math.min(p.fireCooldown, 0.15);
+        addFeed("<b>湮灭特种步枪</b> 弹药已补满 · 7 发");
+      } else {
+        if (p.weaponId !== ANNIH_GUN_ID) p.prevWeaponId = p.weaponId;
+        p.weaponStates[ANNIH_GUN_ID] = { ammo: WEAPONS[ANNIH_GUN_ID].mag, reserve: 0 };
+        p.weaponId = ANNIH_GUN_ID;
+        p.reloadTimer = 0;
+        p.fireCooldown = 0;
+        p.bloom = 0;
+        addFeed("<b>湮灭爆发</b> · 获得 湮灭特种步枪 · 7 发");
+        refreshWeaponSlots();
+      }
+      addScreenFlash(sim, "rgba(190, 110, 255, 0.24)", 0.5);
+      addRing(sim, p.x, p.y, "rgba(213, 170, 255, 0.8)", 110, 0.75, 4);
+      addRing(sim, p.x, p.y, "rgba(197, 107, 255, 0.45)", 58, 0.5, 2);
+      for (let i = 0; i < 64; i++) {
+        const a = rand(0, TAU);
+        const rr = rand(10, 60);
+        addParticle(sim, {
+          x: p.x + Math.cos(a) * rr,
+          y: p.y + Math.sin(a) * rr,
+          vx: Math.cos(a) * rand(-50, 50),
+          vy: Math.sin(a) * rand(-50, 50) - rand(20, 90),
+          life: rand(0.3, 0.9),
+          size: rand(1, 4),
+          color: i % 4 === 0 ? "rgba(250, 232, 255, 0.9)" : "rgba(200, 130, 255, 0.8)",
+          type: "spark"
+        });
+      }
     }
     Sound.ult();
     addShake(sim, 10);
@@ -2380,6 +2537,58 @@
       });
       addRing(sim, x, y, "rgba(246, 222, 143, 0.6)", 70, 0.5, 2);
       Sound.ready();
+    } else if (type === "gravcore") {
+      sim.cores.push({
+        kind: "grav",
+        x,
+        y,
+        age: 0,
+        life: GRAV_CORE_LIFE,
+        maxLife: GRAV_CORE_LIFE,
+        pullRadius: GRAV_CORE_PULL_R,
+        phase: rand(0, TAU)
+      });
+      addRing(sim, x, y, "rgba(197, 147, 255, 0.75)", GRAV_CORE_PULL_R, 0.45, 3);
+      addRing(sim, x, y, "rgba(235, 214, 255, 0.55)", 42, 0.35, 2);
+      for (let i = 0; i < 22; i++) {
+        const a = rand(0, TAU);
+        addParticle(sim, {
+          x,
+          y,
+          vx: Math.cos(a) * rand(30, 150),
+          vy: Math.sin(a) * rand(30, 150),
+          life: rand(0.25, 0.6),
+          size: rand(1.2, 3.8),
+          color: "rgba(207, 160, 255, 0.8)",
+          type: "spark"
+        });
+      }
+    } else if (type === "blastcore") {
+      sim.cores.push({
+        kind: "blast",
+        x,
+        y,
+        age: 0,
+        life: BLAST_CORE_FUSE,
+        maxLife: BLAST_CORE_FUSE,
+        radius: BLAST_CORE_R,
+        phase: rand(0, TAU)
+      });
+      addRing(sim, x, y, "rgba(255, 150, 232, 0.8)", 46, 0.32, 3);
+      for (let i = 0; i < 16; i++) {
+        const a = rand(0, TAU);
+        addParticle(sim, {
+          x,
+          y,
+          vx: Math.cos(a) * rand(30, 120),
+          vy: Math.sin(a) * rand(30, 120),
+          life: rand(0.2, 0.5),
+          size: rand(1.2, 3.4),
+          color: "rgba(255, 172, 236, 0.8)",
+          type: "spark"
+        });
+      }
+      Sound.skill("throw");
     }
     addShake(sim, 3);
     updateHud(true);
@@ -2417,6 +2626,33 @@
     }
     addScreenFlash(sim, "rgba(255, 178, 73, 0.12)", 0.16);
     addShake(sim, opts.shake || 8);
+  }
+
+  function annihBulletBlast(sim, x, y) {
+    sim.annihBlasts.push({
+      x,
+      y,
+      t: ANNIH_PULL_TIME,
+      dur: ANNIH_PULL_TIME,
+      pullRadius: ANNIH_PULL_R,
+      radius: ANNIH_BLAST_R,
+      phase: rand(0, TAU)
+    });
+    addRing(sim, x, y, "rgba(213, 170, 255, 0.8)", 40, 0.25, 2);
+    for (let i = 0; i < 12; i++) {
+      const a = rand(0, TAU);
+      addParticle(sim, {
+        x: x + Math.cos(a) * rand(10, 40),
+        y: y + Math.sin(a) * rand(10, 40),
+        vx: -Math.cos(a) * rand(60, 150),
+        vy: -Math.sin(a) * rand(60, 150),
+        life: rand(0.18, 0.4),
+        size: rand(1.4, 3.6),
+        color: "rgba(224, 180, 255, 0.85)",
+        type: "spark"
+      });
+    }
+    addShake(sim, 3);
   }
 
   /* ---------------------------------------------------------
@@ -2844,7 +3080,9 @@
       e.angle = Math.atan2(dy, dx);
 
       if (e.boss) {
-        if (e.slamWindup > 0) {
+        if (e.slamWindup > 0 && (e.frozen > 0 || e.stunTimer > 0)) {
+          e.slamWindup = 0;
+        } else if (e.slamWindup > 0) {
           e.slamWindup -= dt;
           if (e.slamWindup <= 0) {
             const radius = 215;
@@ -3055,7 +3293,8 @@
       proj.x = lerp(proj.sx, proj.tx, t);
       proj.y = lerp(proj.sy, proj.ty, t);
       proj.height = Math.sin(t * Math.PI) * 88;
-      if (settings.particles && proj.type === "molotov") {
+      const isCoreProj = proj.type === "gravcore" || proj.type === "blastcore";
+      if (settings.particles && (proj.type === "molotov" || isCoreProj)) {
         addParticle(sim, {
           x: proj.x + rand(-3, 3),
           y: proj.y + rand(-3, 3) - proj.height,
@@ -3063,8 +3302,12 @@
           vy: rand(-12, 4),
           life: rand(0.18, 0.4),
           size: rand(1.2, 3),
-          color: "rgba(255, 140, 55, 0.7)",
-          type: "fire"
+          color: isCoreProj
+            ? proj.type === "blastcore"
+              ? "rgba(255, 145, 232, 0.75)"
+              : "rgba(196, 140, 255, 0.75)"
+            : "rgba(255, 140, 55, 0.7)",
+          type: isCoreProj ? "spark" : "fire"
         });
       }
       if (t >= 1) {
@@ -3141,6 +3384,182 @@
         }
       }
       if (z.life <= 0) sim.zones.splice(i, 1);
+    }
+  }
+
+  function updateCores(sim, dt) {
+    for (let i = sim.cores.length - 1; i >= 0; i--) {
+      const c = sim.cores[i];
+      c.age += dt;
+      c.life -= dt;
+      if (c.kind === "grav") {
+        const R = c.pullRadius;
+        const pullSpeed = 230;
+        for (const e of sim.enemies) {
+          if (e.dead) continue;
+          const dx = c.x - e.x;
+          const dy = c.y - e.y;
+          const d = Math.hypot(dx, dy);
+          if (d <= R + e.r) {
+            e.stunTimer = Math.max(e.stunTimer, 0.2);
+            const stop = e.r + 16;
+            if (d > stop) {
+              const step = Math.min(d - stop, pullSpeed * dt * (e.boss ? 0.22 : 1));
+              e.x += (dx / d) * step;
+              e.y += (dy / d) * step;
+              resolveCacti(sim, e, e.r);
+            }
+          }
+        }
+        if (settings.particles && Math.random() < 0.7) {
+          const a = rand(0, TAU);
+          const rr = rand(40, R);
+          addParticle(sim, {
+            x: c.x + Math.cos(a) * rr,
+            y: c.y + Math.sin(a) * rr,
+            vx: -Math.cos(a) * rand(120, 240) + rand(-30, 30),
+            vy: -Math.sin(a) * rand(120, 240) + rand(-30, 30),
+            life: rand(0.2, 0.45),
+            size: rand(1, 2.8),
+            color: "rgba(205, 160, 255, 0.7)",
+            type: "spark",
+            drag: 0.98
+          });
+        }
+        if (c.life <= 0) {
+          for (const e of sim.enemies) {
+            if (e.dead) continue;
+            if (Math.hypot(e.x - c.x, e.y - c.y) <= R + e.r) {
+              e.stunTimer = 0;
+              damageEnemy(sim, e, GRAV_CORE_DAMAGE, { color: "#d9b3ff" });
+            }
+          }
+          addRing(sim, c.x, c.y, "rgba(206, 158, 255, 0.85)", R, 0.5, 4);
+          addRing(sim, c.x, c.y, "rgba(242, 228, 255, 0.55)", 54, 0.35, 2);
+          for (let k = 0; k < 36; k++) {
+            const a = rand(0, TAU);
+            addParticle(sim, {
+              x: c.x + Math.cos(a) * rand(4, 28),
+              y: c.y + Math.sin(a) * rand(4, 28),
+              vx: Math.cos(a) * rand(60, 260),
+              vy: Math.sin(a) * rand(60, 260),
+              life: rand(0.25, 0.7),
+              size: rand(1.2, 4),
+              color: k % 4 === 0 ? "rgba(250, 240, 255, 0.9)" : "rgba(197, 130, 255, 0.8)",
+              type: "spark"
+            });
+          }
+          addScreenFlash(sim, "rgba(180, 110, 255, 0.1)", 0.16);
+          addShake(sim, 5);
+          Sound.explosion(false);
+          addFeed("<b>核心引力</b> · 核心解体");
+          sim.cores.splice(i, 1);
+        }
+      } else if (c.kind === "blast") {
+        if (settings.particles && Math.random() < 0.5) {
+          const a = rand(0, TAU);
+          addParticle(sim, {
+            x: c.x + Math.cos(a) * rand(8, 26),
+            y: c.y + Math.sin(a) * rand(8, 26),
+            vx: rand(-20, 20),
+            vy: rand(-90, -20),
+            life: rand(0.18, 0.4),
+            size: rand(1.2, 3),
+            color: "rgba(255, 168, 236, 0.8)",
+            type: "spark"
+          });
+        }
+        if (c.life <= 0) {
+          for (const e of sim.enemies) {
+            if (e.dead) continue;
+            if (Math.hypot(e.x - c.x, e.y - c.y) <= c.radius + e.r) {
+              damageEnemy(sim, e, BLAST_CORE_DAMAGE, { color: "#ffc4f4" });
+            }
+          }
+          addRing(sim, c.x, c.y, "rgba(255, 150, 236, 0.9)", c.radius, 0.55, 5);
+          addRing(sim, c.x, c.y, "rgba(255, 226, 252, 0.6)", c.radius * 0.55, 0.35, 3);
+          addRing(sim, c.x, c.y, "rgba(176, 96, 255, 0.4)", c.radius * 0.3, 0.3, 2);
+          for (let k = 0; k < 54; k++) {
+            const a = rand(0, TAU);
+            const spd = rand(60, 380);
+            addParticle(sim, {
+              x: c.x + Math.cos(a) * rand(4, 24),
+              y: c.y + Math.sin(a) * rand(4, 24),
+              vx: Math.cos(a) * spd,
+              vy: Math.sin(a) * spd,
+              life: rand(0.25, 0.9),
+              size: rand(1.4, 5.4),
+              color: k % 5 === 0 ? "rgba(255, 245, 255, 0.9)" : k % 2 === 0 ? "rgba(255, 130, 226, 0.8)" : "rgba(170, 90, 255, 0.8)",
+              type: k % 3 === 0 ? "smoke" : "spark"
+            });
+          }
+          addScreenFlash(sim, "rgba(210, 100, 255, 0.2)", 0.22);
+          addShake(sim, 14);
+          Sound.explosion(true);
+          addFeed("<b>核心引爆</b> · 引爆！");
+          sim.cores.splice(i, 1);
+        }
+      }
+    }
+
+    for (let i = sim.annihBlasts.length - 1; i >= 0; i--) {
+      const b = sim.annihBlasts[i];
+      b.t -= dt;
+      for (const e of sim.enemies) {
+        if (e.dead) continue;
+        const dx = b.x - e.x;
+        const dy = b.y - e.y;
+        const d = Math.hypot(dx, dy);
+        if (d <= b.pullRadius + e.r && d > e.r + 10) {
+          const step = Math.min(d - (e.r + 8), 520 * dt * (e.boss ? 0.22 : 1));
+          e.x += (dx / d) * step;
+          e.y += (dy / d) * step;
+          resolveCacti(sim, e, e.r);
+        }
+      }
+      if (settings.particles && Math.random() < 0.8) {
+        const a = rand(0, TAU);
+        const rr = rand(30, b.pullRadius);
+        addParticle(sim, {
+          x: b.x + Math.cos(a) * rr,
+          y: b.y + Math.sin(a) * rr,
+          vx: -Math.cos(a) * rand(160, 320),
+          vy: -Math.sin(a) * rand(160, 320),
+          life: rand(0.14, 0.3),
+          size: rand(1, 2.8),
+          color: "rgba(216, 170, 255, 0.8)",
+          type: "spark",
+          drag: 0.98
+        });
+      }
+      if (b.t <= 0) {
+        for (const e of sim.enemies) {
+          if (e.dead) continue;
+          if (Math.hypot(e.x - b.x, e.y - b.y) <= b.radius + e.r) {
+            damageEnemy(sim, e, ANNIH_BLAST_DAMAGE, { color: "#f0c2ff" });
+          }
+        }
+        addRing(sim, b.x, b.y, "rgba(214, 139, 255, 0.9)", b.radius, 0.5, 5);
+        addRing(sim, b.x, b.y, "rgba(255, 226, 255, 0.55)", b.radius * 0.55, 0.32, 3);
+        for (let k = 0; k < 40; k++) {
+          const a = rand(0, TAU);
+          const spd = rand(50, 300);
+          addParticle(sim, {
+            x: b.x,
+            y: b.y,
+            vx: Math.cos(a) * spd,
+            vy: Math.sin(a) * spd,
+            life: rand(0.22, 0.75),
+            size: rand(1.2, 4.8),
+            color: k % 4 === 0 ? "rgba(250, 238, 255, 0.9)" : "rgba(196, 120, 255, 0.8)",
+            type: k % 3 === 0 ? "smoke" : "spark"
+          });
+        }
+        addScreenFlash(sim, "rgba(170, 90, 255, 0.14)", 0.18);
+        addShake(sim, 9);
+        Sound.explosion(false);
+        sim.annihBlasts.splice(i, 1);
+      }
     }
   }
 
@@ -3267,17 +3686,19 @@
               color: b.color,
               noText: b.noText
             });
+            if (b.annih) annihBulletBlast(sim, e.x, e.y);
             b.pierce--;
             if (settings.particles) {
+              const hitAngle = Math.atan2(b.vy, b.vx);
               for (let k = 0; k < 4; k++) {
                 addParticle(sim, {
                   x: b.x,
                   y: b.y,
-                  vx: Math.cos(Math.atan2(b.vy, b.vx)) * rand(20, 110) + rand(-30, 30),
-                  vy: Math.sin(Math.atan2(b.vy, b.vx)) * rand(20, 110) + rand(-30, 30),
+                  vx: Math.cos(hitAngle) * rand(20, 110) + rand(-30, 30),
+                  vy: Math.sin(hitAngle) * rand(20, 110) + rand(-30, 30),
                   life: rand(0.12, 0.35),
                   size: rand(1, 2.8),
-                  color: "rgba(255, 214, 136, 0.7)",
+                  color: b.annih ? "rgba(214, 160, 255, 0.85)" : "rgba(255, 214, 136, 0.7)",
                   type: "spark"
                 });
               }
@@ -3407,6 +3828,7 @@
     updatePlayerTimers(sim, dt);
     updatePlayer(sim, dt);
     updateProjectiles(sim, dt);
+    updateCores(sim, dt);
     updateShockwaves(sim, dt);
     updateZones(sim, dt);
     updateDecoys(sim, dt);
@@ -3523,6 +3945,17 @@
       skin: "#a9c3d1",
       boot: "#18222a",
       pack: "#31404c"
+    },
+    annihilate: {
+      coat: "#473668",
+      coatDark: "#231a3a",
+      sleeve: "#362a54",
+      trim: "#c56bff",
+      trimDark: "#7d4bc4",
+      head: "#2a2044",
+      skin: "#c3aede",
+      boot: "#191329",
+      pack: "#33274f"
     }
   };
 
@@ -3981,6 +4414,177 @@
     g.restore();
   }
 
+  function drawAnnihCore(g, x, y, scale, time, variant) {
+    g.save();
+    g.translate(x, y);
+    g.scale(scale, scale);
+    const blast = variant === "blast";
+    const pulse = 0.86 + Math.sin(time * 5.4) * 0.14;
+    const rgb = blast ? "255, 126, 226" : "197, 122, 255";
+    const glow = g.createRadialGradient(0, -2, 1, 0, -2, 34);
+    glow.addColorStop(0, `rgba(${rgb}, ${0.58 * pulse})`);
+    glow.addColorStop(0.5, `rgba(${rgb}, ${0.2 * pulse})`);
+    glow.addColorStop(1, `rgba(${rgb}, 0)`);
+    g.fillStyle = glow;
+    g.beginPath();
+    g.arc(0, -2, 34, 0, TAU);
+    g.fill();
+
+    g.fillStyle = blast ? "rgba(78, 32, 88, 0.8)" : "rgba(44, 26, 92, 0.82)";
+    roundRectPath(g, -12, -14, 24, 32, 8);
+    g.fill();
+    g.fillStyle = `rgba(${rgb}, 0.55)`;
+    roundRectPath(g, -12, -14, 24, 5, 3);
+    g.fill();
+    g.fillStyle = "rgba(255, 255, 255, 0.22)";
+    roundRectPath(g, -9.4, -8.5, 3.2, 19, 1.6);
+    g.fill();
+
+    g.fillStyle = "#33274f";
+    roundRectPath(g, -8, -21, 16, 8, 2.6);
+    g.fill();
+    g.fillStyle = "#75609f";
+    g.fillRect(-5.5, -18.6, 11, 1.5);
+
+    g.fillStyle = "#2a2140";
+    roundRectPath(g, -13, 15, 26, 8, 3);
+    g.fill();
+    g.fillStyle = "#6e5b98";
+    g.fillRect(-10, 17.8, 20, 1.6);
+
+    const hover = Math.sin(time * 3.2) * 2.2;
+    g.save();
+    g.translate(0, -2 + hover);
+    g.rotate(Math.sin(time * 2.2) * 0.28);
+    const cg = g.createLinearGradient(-7, -11, 7, 11);
+    if (blast) {
+      cg.addColorStop(0, "#ffe6fb");
+      cg.addColorStop(0.5, "#ff8ee6");
+      cg.addColorStop(1, "#a52a9c");
+    } else {
+      cg.addColorStop(0, "#f5e6ff");
+      cg.addColorStop(0.5, "#c17bff");
+      cg.addColorStop(1, "#5f22c4");
+    }
+    g.fillStyle = cg;
+    g.beginPath();
+    g.moveTo(0, -11.5);
+    g.lineTo(6.6, -2);
+    g.lineTo(4.2, 9);
+    g.lineTo(0, 12);
+    g.lineTo(-4.2, 9);
+    g.lineTo(-6.6, -2);
+    g.closePath();
+    g.fill();
+    g.fillStyle = "rgba(255, 255, 255, 0.5)";
+    g.beginPath();
+    g.moveTo(0, -11.5);
+    g.lineTo(2.5, -2.6);
+    g.lineTo(0, 11);
+    g.lineTo(-1.4, -1.8);
+    g.closePath();
+    g.fill();
+    g.restore();
+
+    const sp = 0.6 + Math.sin(time * 6.4 + 1) * 0.4;
+    g.fillStyle = `rgba(255, 241, 255, ${0.75 * sp})`;
+    g.beginPath();
+    g.arc(4.6, -9.5 - hover * 0.4, 1.3, 0, TAU);
+    g.fill();
+    g.restore();
+  }
+
+  function drawCores(sim) {
+    for (const c of sim.cores) {
+      if (c.kind === "grav") {
+        const ratio = clamp(c.life / c.maxLife, 0, 1);
+        const R = c.pullRadius;
+        const field = ctx.createRadialGradient(c.x, c.y, 8, c.x, c.y, R);
+        field.addColorStop(0, `rgba(178, 116, 255, ${0.2 + 0.07 * Math.sin(sim.time * 6)})`);
+        field.addColorStop(0.55, "rgba(124, 74, 224, 0.07)");
+        field.addColorStop(1, "rgba(90, 40, 180, 0)");
+        ctx.fillStyle = field;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, R, 0, TAU);
+        ctx.fill();
+        ctx.strokeStyle = `rgba(200, 156, 255, ${0.28 + 0.12 * Math.sin(sim.time * 5)})`;
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([10, 12]);
+        ctx.lineDashOffset = -sim.time * 34;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, R * 0.94, 0, TAU);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        for (let i = 0; i < 3; i++) {
+          const a = sim.time * 2.4 + (i / 3) * TAU;
+          ctx.strokeStyle = `rgba(196, 148, 255, ${0.14 + ratio * 0.46})`;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.arc(c.x, c.y, 46 + i * 16, a, a + 1.05);
+          ctx.stroke();
+        }
+        ctx.fillStyle = "rgba(30, 14, 48, 0.34)";
+        ctx.beginPath();
+        ctx.ellipse(c.x, c.y + 24, 21, 7, 0, 0, TAU);
+        ctx.fill();
+        drawAnnihCore(ctx, c.x, c.y - 4, 1.5, sim.time, "grav");
+      } else {
+        const ratio = clamp(c.life / c.maxLife, 0, 1);
+        const pulse = 0.5 + Math.sin(sim.time * 14) * 0.5;
+        const R = c.radius;
+        const field = ctx.createRadialGradient(c.x, c.y, 10, c.x, c.y, R);
+        field.addColorStop(0, `rgba(255, 110, 210, ${0.15 + (1 - ratio) * 0.17})`);
+        field.addColorStop(0.72, `rgba(200, 60, 190, ${0.07 + (1 - ratio) * 0.09})`);
+        field.addColorStop(1, "rgba(160, 40, 160, 0)");
+        ctx.fillStyle = field;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, R, 0, TAU);
+        ctx.fill();
+        ctx.strokeStyle = `rgba(255, 152, 236, ${0.35 + 0.3 * pulse})`;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([9, 9]);
+        ctx.lineDashOffset = sim.time * 28;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, R, 0, TAU);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.strokeStyle = `rgba(255, 224, 252, ${0.5 + 0.3 * pulse})`;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, R * Math.max(0.08, ratio), 0, TAU);
+        ctx.stroke();
+        ctx.fillStyle = "rgba(44, 12, 48, 0.34)";
+        ctx.beginPath();
+        ctx.ellipse(c.x, c.y + 24, 21, 7, 0, 0, TAU);
+        ctx.fill();
+        drawAnnihCore(ctx, c.x, c.y - 4, 1.55 + (1 - ratio) * 0.18, sim.time, "blast");
+      }
+    }
+
+    for (const b of sim.annihBlasts) {
+      const k = clamp(1 - b.t / b.dur, 0, 1);
+      const R = b.radius;
+      const field = ctx.createRadialGradient(b.x, b.y, 6, b.x, b.y, R * 1.3);
+      field.addColorStop(0, `rgba(236, 170, 255, ${0.26 + k * 0.24})`);
+      field.addColorStop(0.6, "rgba(170, 90, 255, 0.12)");
+      field.addColorStop(1, "rgba(120, 50, 220, 0)");
+      ctx.fillStyle = field;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, R * 1.3, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(220, 168, 255, ${0.45 + 0.35 * Math.sin(sim.time * 28)})`;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, R * (1.25 - k * 0.65), sim.time * 7, sim.time * 7 + 4.4);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(255, 220, 255, ${0.4 + 0.3 * Math.sin(sim.time * 24)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, R * (0.85 - k * 0.35), -sim.time * 8, -sim.time * 8 + 3.6);
+      ctx.stroke();
+    }
+  }
+
   function drawCacti(sim) {
     const list = sim.visibleCacti.slice().sort((a, b) => a.y - b.y);
     for (const c of list) drawCactus(ctx, c, sim.time);
@@ -4050,6 +4654,32 @@
       }
       g.fillStyle = accent;
       g.fillRect(26, -1, 8, 1.1);
+    } else if (weaponId === ANNIH_GUN_ID) {
+      g.fillStyle = "#241b38";
+      roundRectPath(g, 8, -3.4, L - 12, 6.8, 1.8);
+      g.fill();
+      g.fillStyle = "#3c2d5e";
+      roundRectPath(g, 16, -6.4, 13, 3.8, 1);
+      g.fill();
+      g.fillStyle = "#e6ccff";
+      g.fillRect(18, -5.3, 4, 1.6);
+      g.fillStyle = "#2c2144";
+      roundRectPath(g, 15, 2.6, 5.5, 8, 1.2);
+      g.fill();
+      g.fillStyle = "#b56bff";
+      g.beginPath();
+      g.moveTo(L + 1, 0);
+      g.lineTo(L - 8, -2.6);
+      g.lineTo(L - 8, 2.6);
+      g.closePath();
+      g.fill();
+      g.fillStyle = accent;
+      g.fillRect(10, -0.9, L - 16, 1.8);
+      g.fillStyle = "#f3e6ff";
+      g.beginPath();
+      g.arc(12.5, 0, 2.1, 0, TAU);
+      g.arc(26, 0, 1.3, 0, TAU);
+      g.fill();
     }
   }
 
@@ -4223,13 +4853,33 @@
       g.setLineDash([]);
     }
 
+    if (p.weaponStates[ANNIH_GUN_ID]) {
+      const pulse = 0.72 + Math.sin(sim.time * 5) * 0.2;
+      const glow = g.createRadialGradient(ox, oy, 6, ox, oy, 38);
+      glow.addColorStop(0, "rgba(197, 107, 255, 0.2)");
+      glow.addColorStop(0.65, "rgba(197, 107, 255, 0.08)");
+      glow.addColorStop(1, "rgba(197, 107, 255, 0)");
+      g.fillStyle = glow;
+      g.beginPath();
+      g.arc(ox, oy, 38, 0, TAU);
+      g.fill();
+      g.strokeStyle = `rgba(220, 176, 255, ${0.5 * pulse})`;
+      g.lineWidth = 1.3;
+      for (let i = 0; i < 2; i++) {
+        const a = sim.time * 2.1 + i * Math.PI;
+        g.beginPath();
+        g.arc(ox, oy, 32, a, a + 2.2);
+        g.stroke();
+      }
+    }
+
     g.translate(ox, oy);
     const rollProgress = dashing ? 1 - p.rollTimer / 0.22 : 0;
     g.rotate(p.angle + (dashing ? rollProgress * TAU : 0));
     g.globalAlpha = flicker;
 
     const stride = p.moving ? Math.sin(p.walkTime) * 2.6 : 0;
-    const look2 = sim.hero.id === "bastion" ? 1.12 : sim.hero.id === "frost" ? 0.94 : sim.hero.id === "darkiron" ? 1.06 : sim.hero.id === "e13" ? 1.04 : 1;
+    const look2 = sim.hero.id === "bastion" ? 1.12 : sim.hero.id === "frost" ? 0.94 : sim.hero.id === "darkiron" ? 1.06 : sim.hero.id === "e13" ? 1.04 : sim.hero.id === "annihilate" ? 1.02 : 1;
 
     g.fillStyle = look.coatDark;
     if (sim.hero.id === "raider") {
@@ -4257,6 +4907,23 @@
       g.lineTo(-14, 0);
       g.lineTo(-22, 10);
       g.lineTo(-6, 8);
+      g.closePath();
+      g.fill();
+    } else if (sim.hero.id === "annihilate") {
+      g.beginPath();
+      g.moveTo(-5, -9);
+      g.lineTo(-21, -15);
+      g.lineTo(-13, -2);
+      g.lineTo(-24, 8);
+      g.lineTo(-7, 9);
+      g.closePath();
+      g.fill();
+      g.fillStyle = hexA(look.trim, 0.42);
+      g.beginPath();
+      g.moveTo(-6, -8);
+      g.lineTo(-17, -12);
+      g.lineTo(-11, -4);
+      g.lineTo(-6, -1);
       g.closePath();
       g.fill();
     }
@@ -4333,6 +5000,10 @@
     g.arc(10.2, 3.2, 2.5, 0, TAU);
     g.fill();
 
+    if (sim.hero.id === "annihilate") {
+      drawAnnihCore(g, 9.4, -11 + Math.sin(p.walkTime * 0.9) * 0.6, 0.52, sim.time, "grav");
+    }
+
     drawWeaponShape(g, p.weaponId, w.gunLength, w.accent);
 
     g.fillStyle = look.head;
@@ -4363,6 +5034,18 @@
       g.fillStyle = "#dff6ff";
       g.fillRect(10.2, -4.4, 1.4, 8.8);
       g.globalAlpha = flicker * 0.6;
+      g.strokeStyle = look.trim;
+      g.lineWidth = 0.8;
+      g.beginPath();
+      g.arc(4, 0, 9.6, -1.7, 1.7);
+      g.stroke();
+    } else if (sim.hero.id === "annihilate") {
+      g.fillStyle = "#140d24";
+      roundRectPath(g, 7.4, -5.6, 4.8, 11.2, 2.2);
+      g.fill();
+      g.fillStyle = "#edd9ff";
+      g.fillRect(10.2, -4.4, 1.5, 8.8);
+      g.globalAlpha = flicker * 0.7;
       g.strokeStyle = look.trim;
       g.lineWidth = 0.8;
       g.beginPath();
@@ -4699,6 +5382,14 @@
       ctx.fill();
 
       const py = proj.y - h;
+      if (proj.type === "gravcore" || proj.type === "blastcore") {
+        ctx.save();
+        ctx.translate(proj.x, py);
+        ctx.rotate(Math.sin(sim.time * 8 + proj.spin) * 0.22);
+        drawAnnihCore(ctx, 0, 0, 1.05, sim.time, proj.type === "blastcore" ? "blast" : "grav");
+        ctx.restore();
+        continue;
+      }
       ctx.save();
       ctx.translate(proj.x, py);
       ctx.rotate(sim.time * proj.spin);
@@ -5167,6 +5858,7 @@
     drawDecoys(sim);
     drawCacti(sim);
     drawWorldActors(sim);
+    drawCores(sim);
     drawDrone(sim);
     drawLaserBeam(sim);
     drawProjectiles(sim);
@@ -5941,11 +6633,197 @@
 </svg>`;
   }
 
+  function annihilatePortrait() {
+    return `
+<svg viewBox="0 0 340 400" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+  <defs>
+    <radialGradient id="an-halo" cx="50%" cy="42%" r="62%">
+      <stop offset="0%" stop-color="#c56bff" stop-opacity=".34"/>
+      <stop offset="52%" stop-color="#7c3fd6" stop-opacity=".12"/>
+      <stop offset="100%" stop-color="#5f22c4" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="an-coat" x1=".1" y1="0" x2=".9" y2="1">
+      <stop offset="0" stop-color="#5f4a94"/>
+      <stop offset=".5" stop-color="#35265b"/>
+      <stop offset="1" stop-color="#181028"/>
+    </linearGradient>
+    <linearGradient id="an-cloak" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4b387c"/>
+      <stop offset="1" stop-color="#201639"/>
+    </linearGradient>
+    <linearGradient id="an-plate" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#9a7dd0"/>
+      <stop offset=".55" stop-color="#604496"/>
+      <stop offset="1" stop-color="#332156"/>
+    </linearGradient>
+    <linearGradient id="an-trim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f4e4ff"/>
+      <stop offset=".45" stop-color="#c56bff"/>
+      <stop offset="1" stop-color="#7b3ad6"/>
+    </linearGradient>
+    <linearGradient id="an-visor" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#fdf4ff"/>
+      <stop offset=".45" stop-color="#d99bff"/>
+      <stop offset="1" stop-color="#7b3ad6"/>
+    </linearGradient>
+    <linearGradient id="an-crystal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset=".4" stop-color="#e3b0ff"/>
+      <stop offset=".75" stop-color="#b355ff"/>
+      <stop offset="1" stop-color="#5f22c4"/>
+    </linearGradient>
+    <radialGradient id="an-core-glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#f3dcff" stop-opacity=".95"/>
+      <stop offset=".4" stop-color="#c56bff" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#8a38ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="an-skin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#dac6f1"/>
+      <stop offset="1" stop-color="#9c82bd"/>
+    </linearGradient>
+    <linearGradient id="an-bottom" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a1d49" stop-opacity="0"/>
+      <stop offset="1" stop-color="#100a1d" stop-opacity=".85"/>
+    </linearGradient>
+  </defs>
+
+  <circle cx="170" cy="162" r="144" fill="url(#an-halo)"/>
+
+  <g opacity=".22">
+    <path d="M170 24 L260 76 L260 188 L170 240 L80 188 L80 76Z" fill="#c56bff"/>
+    <path d="M170 44 L242 86 L242 178 L170 220 L98 178 L98 86Z" fill="#0e0919"/>
+    <path d="M170 58 L230 94 L230 170 L170 206 L110 170 L110 94Z" fill="#d79bff" opacity=".16"/>
+  </g>
+
+  <g fill="#d9a0ff" opacity=".5">
+    <path d="M52 124 l5 7 -5 7 -5 -7z"/>
+    <path d="M292 148 l4 6 -4 6 -4 -6z"/>
+    <path d="M66 228 l3.5 5 -3.5 5 -3.5 -5z"/>
+    <circle cx="286" cy="210" r="2.2"/>
+    <circle cx="44" cy="182" r="1.6"/>
+    <circle cx="302" cy="98" r="1.8"/>
+    <circle cx="92" cy="64" r="1.5"/>
+    <circle cx="242" cy="58" r="1.3"/>
+  </g>
+
+  <path d="M0 338 Q84 296 152 318 T340 302 L340 400 L0 400Z" fill="#120b21" opacity=".66"/>
+  <path d="M28 400 C54 350 104 346 150 358 C210 372 270 348 326 400Z" fill="url(#an-bottom)"/>
+  <ellipse cx="164" cy="390" rx="138" ry="22" fill="#05040a" opacity=".55"/>
+
+  <path d="M232 274 C280 300 314 344 330 400 L284 400 C276 352 252 314 218 290Z" fill="#2c1f4f" opacity=".88"/>
+  <path d="M244 292 C280 318 302 356 310 400 L294 400 C286 360 268 326 238 302Z" fill="#45346f" opacity=".55"/>
+
+  <path d="M42 400 C46 322 72 270 112 250 L228 250 C268 270 294 322 298 400Z" fill="url(#an-coat)"/>
+  <path d="M112 250 C74 258 50 290 46 350 L82 364 C86 316 102 282 132 262Z" fill="url(#an-cloak)"/>
+  <path d="M228 250 C266 258 290 290 294 350 L258 364 C254 316 238 282 208 262Z" fill="url(#an-cloak)"/>
+  <path d="M100 262 C74 274 60 302 58 338 L70 342 C76 308 90 286 114 274Z" fill="#7058ab" opacity=".6"/>
+  <path d="M240 262 C266 274 280 302 282 338 L270 342 C264 308 250 286 226 274Z" fill="#7058ab" opacity=".6"/>
+
+  <path d="M132 256 L208 256 L228 400 L112 400Z" fill="#241739"/>
+  <path d="M138 254 L160 280 L182 254 L200 400 L144 400Z" fill="#1a112d"/>
+  <path d="M134 258 L150 258 L176 400 L160 400Z" fill="#3c2c66"/>
+  <path d="M206 258 L190 258 L164 400 L180 400Z" fill="#3c2c66"/>
+  <path d="M144 260 L170 292 L196 260 L202 270 L170 306 L138 270Z" fill="url(#an-trim)" opacity=".9"/>
+  <path d="M170 292 l5 10 -5 10 -5 -10z" fill="#f6e8ff"/>
+  <path d="M152 300 L170 318 L188 300 L194 400 L146 400Z" fill="#2a1c47" opacity=".55"/>
+
+  <path d="M104 252 C90 256 80 268 76 286 L104 296 C108 280 116 268 130 260Z" fill="url(#an-plate)"/>
+  <path d="M236 252 C250 256 260 268 264 286 L236 296 C232 280 224 268 210 260Z" fill="url(#an-plate)"/>
+  <path d="M94 268 L108 262 L116 274 L104 284Z" fill="#d9c2ff" opacity=".35"/>
+  <path d="M246 268 L232 262 L224 274 L236 284Z" fill="#d9c2ff" opacity=".35"/>
+
+  <path d="M118 338 L222 338 L228 364 L112 364Z" fill="#140d25"/>
+  <path d="M170 336 L186 349 L170 364 L154 349Z" fill="url(#an-trim)"/>
+  <path d="M170 343 L178 349 L170 356 L162 349Z" fill="#2a1a49"/>
+  <rect x="126" y="344" width="22" height="14" rx="4" fill="#413063"/>
+  <rect x="192" y="344" width="22" height="14" rx="4" fill="#413063"/>
+  <rect x="132" y="349" width="10" height="3" rx="1.5" fill="#a987e0" opacity=".7"/>
+  <rect x="198" y="349" width="10" height="3" rx="1.5" fill="#a987e0" opacity=".7"/>
+  <path d="M128 370 L160 370 L154 400 L118 400Z" fill="#2f2150"/>
+  <path d="M212 370 L180 370 L186 400 L222 400Z" fill="#2f2150"/>
+  <path d="M134 376 L155 376 L151 400 L125 400Z" fill="#201537"/>
+  <path d="M206 376 L185 376 L189 400 L215 400Z" fill="#201537"/>
+
+  <path d="M116 228 C138 246 202 246 224 228 L240 262 C206 284 134 284 100 262Z" fill="#4a3779"/>
+  <path d="M130 240 C148 256 192 256 210 240 L216 256 C196 270 144 270 124 256Z" fill="#1d1333"/>
+  <path d="M146 258 L170 274 L194 258 L198 266 L170 284 L142 266Z" fill="url(#an-trim)" opacity=".75"/>
+
+  <path d="M112 224 C100 150 132 98 170 98 C208 98 240 150 228 224 C206 246 134 246 112 224Z" fill="url(#an-coat)"/>
+  <path d="M112 224 C102 168 118 122 150 103 C132 126 122 168 124 214Z" fill="#6f57a8" opacity=".5"/>
+  <path d="M228 224 C238 168 222 122 190 103 C208 126 218 168 216 214Z" fill="#2c1f4e" opacity=".65"/>
+  <path d="M126 214 C120 150 144 114 170 114 C196 114 220 150 214 214 C196 232 144 232 126 214Z" fill="#110b20"/>
+  <path d="M170 122 l6 9 -6 9 -6 -9z" fill="#c56bff"/>
+  <path d="M170 126 l3 5 -3 5 -3 -5z" fill="#f2dcff"/>
+
+  <path d="M140 158 C140 196 152 216 170 220 C188 216 200 196 200 158 C188 170 152 170 140 158Z" fill="url(#an-skin)"/>
+  <path d="M142 188 C154 200 186 200 198 188 L196 210 C186 221 154 221 144 210Z" fill="#22183c"/>
+  <rect x="151" y="198" width="38" height="5" rx="2.5" fill="#423069"/>
+  <rect x="154" y="207" width="32" height="5" rx="2.5" fill="#372861"/>
+  <circle cx="141" cy="201" r="6" fill="#503a82"/>
+  <circle cx="141" cy="201" r="2.4" fill="#a98ae0"/>
+  <circle cx="199" cy="201" r="6" fill="#503a82"/>
+  <circle cx="199" cy="201" r="2.4" fill="#a98ae0"/>
+
+  <rect x="132" y="147" width="76" height="21" rx="9" fill="#1a1133"/>
+  <path d="M139 151 L201 151 L197 164 L143 164Z" fill="url(#an-visor)"/>
+  <path d="M147 153 L180 153 L177 159 L150 159Z" fill="#ffffff" opacity=".85"/>
+  <rect x="188" y="155" width="6" height="3.5" rx="1.4" fill="#f3dcff" opacity=".8"/>
+  <path d="M134 224 C132 210 140 200 152 196 L156 214 C148 218 142 228 142 240Z" fill="#1a112e" opacity=".55"/>
+  <path d="M206 224 C208 210 200 200 188 196 L184 214 C192 218 198 228 198 240Z" fill="#1a112e" opacity=".55"/>
+
+  <path d="M96 270 C72 286 62 322 66 366 L98 370 C96 334 106 302 126 280Z" fill="#3a2a61"/>
+  <path d="M78 318 L98 316 L96 344 L74 342Z" fill="url(#an-plate)" opacity=".85"/>
+  <path d="M72 352 L98 354 L96 372 L68 368Z" fill="#2c1f4b"/>
+
+  <path d="M226 262 C258 266 292 300 298 338 C301 354 290 366 272 364 L246 352 C266 346 278 336 276 322 C270 300 250 284 222 278Z" fill="#3c2c64"/>
+  <path d="M246 274 C268 282 286 300 290 322 C292 334 286 346 276 354 C280 338 276 318 262 300Z" fill="#6b53a3" opacity=".5"/>
+  <path d="M250 336 L278 344 L276 360 L244 356Z" fill="url(#an-plate)"/>
+
+  <circle cx="258" cy="280" r="64" fill="url(#an-core-glow)" opacity=".78"/>
+  <g transform="translate(258 282) rotate(-9)">
+    <g transform="rotate(-18)">
+      <path d="M-42 0 a42 13 0 1 0 84 0 a42 13 0 1 0 -84 0 M-35 0 a35 9 0 1 1 70 0 a35 9 0 1 1 -70 0" fill="#e7b8ff" fill-rule="evenodd" opacity=".55"/>
+    </g>
+    <rect x="-17" y="-28" width="34" height="56" rx="12" fill="#2b1c50"/>
+    <rect x="-13" y="-22" width="26" height="44" rx="9" fill="#140d27"/>
+    <rect x="-10" y="-19" width="5" height="38" rx="2.5" fill="#ffffff" opacity=".14"/>
+    <rect x="-11" y="-18" width="22" height="36" rx="8" fill="#7c3fd6" opacity=".2"/>
+    <path d="M0 -17 L8.5 -4.5 L5.5 11 L0 16 L-5.5 11 L-8.5 -4.5Z" fill="url(#an-crystal)"/>
+    <path d="M0 -17 L2.6 -4.5 L0 16 L-1.8 -3Z" fill="#ffffff" opacity=".62"/>
+    <path d="M0 -17 L8.5 -4.5 L3 -1Z" fill="#ffffff" opacity=".3"/>
+    <rect x="-14" y="-12" width="2" height="24" rx="1" fill="#e8c8ff" opacity=".5" transform="rotate(28)"/>
+    <rect x="-13" y="-36" width="26" height="11" rx="4" fill="#59428a"/>
+    <rect x="-8" y="-33" width="16" height="2.4" rx="1.2" fill="#d7b3ff" opacity=".75"/>
+    <rect x="-15" y="26" width="30" height="11" rx="4" fill="#463373"/>
+    <rect x="-10" y="30" width="20" height="2.4" rx="1.2" fill="#a77de0" opacity=".7"/>
+    <circle cx="8.5" cy="-12" r="1.8" fill="#fff" opacity=".85"/>
+    <path d="M-13 -25 l-4 -4 l4 0z" fill="#d9a0ff" opacity=".7"/>
+  </g>
+
+  <path d="M234 306 C246 298 266 298 276 307 C281 315 275 327 262 331 L239 327 C230 321 228 312 234 306Z" fill="#2a1e48"/>
+  <g fill="#523d84">
+    <rect x="237" y="306" width="13" height="9" rx="4.5" transform="rotate(-24 243 310)"/>
+    <rect x="249" y="303" width="13" height="9" rx="4.5" transform="rotate(-12 255 307)"/>
+    <rect x="261" y="306" width="12" height="9" rx="4.5" transform="rotate(4 267 310)"/>
+  </g>
+  <path d="M236 322 C248 330 264 330 276 322 L272 336 C260 342 246 340 236 334Z" fill="#3b2b63"/>
+
+  <g fill="#d9a0ff" opacity=".65">
+    <path d="M306 236 l5 7 -5 7 -5 -7z"/>
+    <path d="M212 248 l4 5.5 -4 5.5 -4 -5.5z"/>
+    <circle cx="316" cy="268" r="2"/>
+    <circle cx="200" cy="228" r="1.8"/>
+    <circle cx="300" cy="322" r="1.6"/>
+  </g>
+</svg>`;
+  }
+
   function heroPortraitSVG(h) {
     if (h.id === "bastion") return bastionPortrait();
     if (h.id === "frost") return frostPortrait();
     if (h.id === "darkiron") return darkironPortrait();
     if (h.id === "e13") return e13Portrait();
+    if (h.id === "annihilate") return annihilatePortrait();
     return raiderPortrait();
   }
 
@@ -6324,7 +7202,7 @@
     const owned = WEAPON_ORDER.filter((id) => p.weaponStates[id]);
     const index = owned.indexOf(p.weaponId) + 1;
     el.hudWeaponName.textContent = w.fullName;
-    el.hudWeaponIndex.textContent = `${index} / ${owned.length}`;
+    el.hudWeaponIndex.textContent = p.weaponId === ANNIH_GUN_ID ? "专属" : `${index} / ${owned.length}`;
     el.hudAmmo.textContent = storm ? "∞" : String(ws.ammo);
     el.hudReserve.textContent = storm ? "∞" : String(ws.reserve);
 
@@ -6557,12 +7435,18 @@
       r.cash -= w.price;
       p.weaponStates[id] = { ammo: w.mag, reserve: w.reserve };
       if (!r.owned.includes(id)) r.owned.push(id);
-      p.weaponId = id;
-      p.reloadTimer = 0;
-      p.fireCooldown = 0.25;
-      refreshWeaponSlots();
-      addFeed(`购买并装备 <b>${w.fullName}</b>`);
-      showToast(`已装备 ${w.fullName}`, "success");
+      if (p.weaponId === ANNIH_GUN_ID) {
+        refreshWeaponSlots();
+        addFeed(`购买 <b>${w.fullName}</b> · 已存入军械库`);
+        showToast(`已购买 ${w.fullName}，湮灭特种步枪耗尽后可装备`, "success");
+      } else {
+        p.weaponId = id;
+        p.reloadTimer = 0;
+        p.fireCooldown = 0.25;
+        refreshWeaponSlots();
+        addFeed(`购买并装备 <b>${w.fullName}</b>`);
+        showToast(`已装备 ${w.fullName}`, "success");
+      }
       ok = true;
     } else if (kind === "armor") {
       const item = D.SHOP_ARMOR.find((a) => a.id === id);

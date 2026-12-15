@@ -120,6 +120,29 @@
         { id: "agent", name: "代理", icon: "i-drone", kind: "agent", cd: 31, cdStep: 0, desc: "释放悬浮无人机，自动攻击距离最近的感染者，持续 16 秒后销毁并进入冷却。", detail: () => "持续 16 秒 · 射速 100 发/秒 · 单发 1 伤害 · 冷却 31 秒" }
       ],
       ult: { name: "E13协议", icon: "i-laser", kind: "laser", desc: "解除武器限制，向准心方向发射粗激光，持续灼烧路径上的感染者。", detail: () => "持续 10 秒 · 每秒 100 伤害 · 期间无法使用武器" }
+    },
+    {
+      id: "annihilate",
+      index: "06",
+      name: "湮灭",
+      en: "ANNIHILATE",
+      codename: "湮灭使徒",
+      role: "核心控场",
+      color: "#c56bff",
+      rgb: "197, 107, 255",
+      intro: "将不稳定湮灭核心握在手中的危险专家。投掷核心聚拢并封锁尸群，再以湮灭特种步枪将目标从战场上彻底抹除。",
+      hp: 100,
+      armor: 50,
+      speed: 222,
+      damageReduction: 0,
+      reloadMult: 0.95,
+      ultCost: 39,
+      stats: { firepower: 90, mobility: 64, defense: 58 },
+      skills: [
+        { id: "gravcore", name: "核心引力", icon: "i-gravcore", kind: "gravcore", cd: 30, cdStep: 0, desc: "向鼠标位置投掷湮灭核心，眩晕并持续吸引附近敌人；5 秒后核心解体，解除眩晕并造成伤害。", detail: () => "持续 5 秒 · 眩晕并吸引附近敌人 · 解体伤害 25 · 冷却 30 秒" },
+        { id: "blastcore", name: "核心引爆", icon: "i-blastcore", kind: "blastcore", cd: 45, cdStep: 0, desc: "向鼠标位置投掷湮灭核心，落地 1 秒后引爆，对附近每个敌人造成大量伤害。", detail: () => "落地 1 秒后引爆 · 伤害 400 · 冷却 45 秒" }
+      ],
+      ult: { name: "湮灭爆发", icon: "i-annihilate", kind: "annihilate", desc: "获得专属武器「湮灭特种步枪」：7 发子弹，命中后聚拢周围敌人并引发爆炸；若已持有则瞬间补满 7 发。", detail: () => "湮灭特种步枪 · 7 发 · 射速 1 发/秒 · 命中 75 + 聚拢 + 爆炸 200" }
     }
   ];
 
@@ -273,6 +296,31 @@
       accent: "#c5b087",
       desc: "压倒性的持续火力。弹雨所过之处只剩扬尘与残骸。",
       stats: { 伤害: 15, 射速: "23/s", 弹匣: 150, 精度: "低" }
+    },
+    annihgun: {
+      id: "annihgun",
+      name: "湮灭",
+      fullName: "湮灭特种步枪",
+      icon: "i-annihgun",
+      price: 0,
+      damage: 75,
+      fireRate: 1,
+      mag: 7,
+      reserve: 0,
+      reload: 0,
+      spread: 0.004,
+      pellets: 1,
+      bulletSpeed: 2400,
+      range: 1400,
+      pierce: 0,
+      knock: 0,
+      auto: true,
+      gunLength: 40,
+      recoil: 0.03,
+      shake: 2.2,
+      accent: "#d8a0ff",
+      desc: "湮灭爆发的专属武器。命中后聚拢周围敌人并引发二次爆炸，7 发耗尽后自行销毁，不占用武器栏位。",
+      stats: { 伤害: 75, 射速: "1/s", 弹匣: 7, 精度: "极高" }
     }
   };
 

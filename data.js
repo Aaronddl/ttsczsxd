@@ -24,7 +24,7 @@
       ultCost: 30,
       stats: { firepower: 84, mobility: 94, defense: 56 },
       skills: [
-        { id: "roll", name: "战术翻滚", icon: "i-dash", kind: "roll", cd: 8, cdStep: 0.55, desc: "向移动方向翻滚，短暂免疫伤害。", detail: (lv) => `位移 ${180 + lv * 12} · 无敌 ${(0.35 + lv * 0.04).toFixed(2)} 秒 · 冷却 ${(8 - (lv - 1) * 0.55).toFixed(1)} 秒` },
+        { id: "roll", name: "战术翻滚", icon: "i-dash", kind: "roll", cd: 8, cdStep: 0.55, desc: "向移动方向翻滚，短暂免疫伤害。", detail: (lv) => `位移 ${180 + lv * 12} · 无敌 ${(0.35 + lv * 0.04).toFixed(2)} 秒` },
         { id: "focus", name: "猎杀专注", icon: "i-focus", kind: "focus", cd: 15, cdStep: 0.8, desc: "进入专注状态，大幅提升伤害并使子弹穿透。", detail: (lv) => `持续 ${(5 + lv * 0.7).toFixed(1)} 秒 · 伤害 +${Math.round(30 + lv * 8)}% · 穿透 +1` }
       ],
       ult: { name: "弹幕风暴", icon: "i-storm", kind: "storm", desc: "展开压制火力：射速翻倍、无需装填。", detail: (lv) => `持续 ${(7 + lv * 1.3).toFixed(0)} 秒 · 射速 ×2.1 · 无限弹药` }
@@ -47,7 +47,7 @@
       ultCost: 40,
       stats: { firepower: 76, mobility: 52, defense: 96 },
       skills: [
-        { id: "barrier", name: "力场屏障", icon: "i-barrier", kind: "barrier", cd: 17, cdStep: 0.8, desc: "展开个人力场，优先吸收伤害。", detail: (lv) => `力场 ${70 + lv * 18} 点 · 持续 ${(6 + lv * 0.7).toFixed(1)} 秒 · 冷却 ${(17 - (lv - 1) * 0.8).toFixed(1)} 秒` },
+        { id: "barrier", name: "力场屏障", icon: "i-barrier", kind: "barrier", cd: 17, cdStep: 0.8, desc: "展开个人力场，优先吸收伤害。", detail: (lv) => `力场 ${70 + lv * 18} 点 · 持续 ${(6 + lv * 0.7).toFixed(1)} 秒` },
         { id: "stomp", name: "震地践踏", icon: "i-stomp", kind: "stomp", cd: 12, cdStep: 0.65, desc: "重踏地面，击退并震慑周围感染者。", detail: (lv) => `半径 ${150 + lv * 17} · 伤害 ${42 + lv * 18} · 眩晕 ${(0.8 + lv * 0.08).toFixed(1)} 秒` }
       ],
       ult: { name: "钢铁堡垒", icon: "i-fortress", kind: "fortress", desc: "进入堡垒模式，大幅减伤并持续释放震荡波。", detail: (lv) => `持续 ${(8 + lv * 1.1).toFixed(0)} 秒 · 减伤 80% · 周期冲击波` }
@@ -71,7 +71,7 @@
       stats: { firepower: 80, mobility: 76, defense: 68 },
       skills: [
         { id: "nova", name: "冰霜新星", icon: "i-nova", kind: "nova", cd: 10, cdStep: 0.7, desc: "释放寒潮，冻伤并减速周围敌人。", detail: (lv) => `半径 ${145 + lv * 17} · 伤害 ${18 + lv * 9} · 冻结 ${(1.1 + lv * 0.17).toFixed(1)} 秒` },
-        { id: "blink", name: "相位迁跃", icon: "i-blink", kind: "blink", cd: 11, cdStep: 0.6, desc: "跃迁至瞄准位置，并在原地留下冰爆。", detail: (lv) => `距离 ${250 + lv * 22} · 冰爆伤害 ${50 + lv * 14} · 冷却 ${(11 - (lv - 1) * 0.6).toFixed(1)} 秒` }
+        { id: "blink", name: "相位迁跃", icon: "i-blink", kind: "blink", cd: 11, cdStep: 0.6, desc: "跃迁至瞄准位置，并在原地留下冰爆。", detail: (lv) => `距离 ${250 + lv * 22} · 冰爆伤害 ${50 + lv * 14}` }
       ],
       ult: { name: "绝对零度", icon: "i-zero", kind: "zero", desc: "冻结全场感染者，并造成一次低温碎裂伤害。", detail: (lv) => `冻结 ${(4 + lv * 0.5).toFixed(1)} 秒 · 全场伤害 ${38 + lv * 19}` }
     },
@@ -93,8 +93,8 @@
       ultCost: 21,
       stats: { firepower: 72, mobility: 58, defense: 94 },
       skills: [
-        { id: "pulse", name: "推式", icon: "i-pulse", kind: "pulse", cd: 20, cdStep: 1.4, desc: "向准心方向发射能量冲击波，击退沿途敌人并造成少量伤害。", detail: (lv) => `伤害 ${30 + lv * 10} · 击退 ${150 + lv * 20} · 冷却 ${(20 - (lv - 1) * 1.4).toFixed(1)} 秒` },
-        { id: "backlash", name: "反噬", icon: "i-backlash", kind: "backlash", cd: 22, cdStep: 1.6, desc: "释放后 10 秒内，敌人对玩家造成伤害时会承受 120% 的反噬伤害。", detail: (lv) => `持续 10 秒 · 反伤 120% · 冷却 ${(22 - (lv - 1) * 1.6).toFixed(1)} 秒` }
+        { id: "pulse", name: "推式", icon: "i-pulse", kind: "pulse", cd: 20, cdStep: 1.4, desc: "向准心方向发射能量冲击波，击退沿途敌人并造成少量伤害。", detail: (lv) => `伤害 ${30 + lv * 10} · 击退 ${150 + lv * 20}` },
+        { id: "backlash", name: "反噬", icon: "i-backlash", kind: "backlash", cd: 22, cdStep: 1.6, desc: "释放后 10 秒内，敌人对玩家造成伤害时会承受 120% 的反噬伤害。", detail: (lv) => `持续 10 秒 · 反伤 120%` }
       ],
       ult: { name: "黑盾", icon: "i-blackshield", kind: "blackshield", desc: "在身边形成环绕的能量盾，阻挡所有敌人与敌方近战、远程攻击。", detail: (lv) => `持续 ${(6 + lv * 1.2).toFixed(1)} 秒 · 阻挡一切侵入` }
     },
@@ -116,8 +116,8 @@
       ultCost: 40,
       stats: { firepower: 82, mobility: 62, defense: 70 },
       skills: [
-        { id: "repair", name: "自维修", icon: "i-repair", kind: "repair", cd: 7, cdStep: 0, desc: "启动纳米维修，每秒恢复生命值；维修期间无法使用武器，再次按下停止。", detail: () => "每秒恢复 10 点生命 · 维修期间无法开火 · 冷却 7 秒" },
-        { id: "agent", name: "代理", icon: "i-drone", kind: "agent", cd: 31, cdStep: 0, desc: "释放悬浮无人机，自动攻击距离最近的感染者，持续 16 秒后销毁并进入冷却。", detail: () => "持续 16 秒 · 射速 100 发/秒 · 单发 1 伤害 · 冷却 31 秒" }
+        { id: "repair", name: "自维修", icon: "i-repair", kind: "repair", cd: 7, cdStep: 0.5, desc: "启动纳米维修，每秒恢复生命值；维修期间无法使用武器，再次按下停止。", detail: () => "每秒恢复 10 点生命 · 维修期间无法开火" },
+        { id: "agent", name: "代理", icon: "i-drone", kind: "agent", cd: 31, cdStep: 0.2, desc: "释放悬浮无人机，自动攻击距离最近的感染者，持续 16 秒后销毁并进入冷却。", detail: () => "持续 16 秒 · 射速 20 发/秒 · 单发 5 伤害" }
       ],
       ult: { name: "E13协议", icon: "i-laser", kind: "laser", desc: "解除武器限制，向准心方向发射粗激光，持续灼烧路径上的感染者。", detail: () => "持续 10 秒 · 每秒 100 伤害 · 期间无法使用武器" }
     },
@@ -139,8 +139,8 @@
       ultCost: 39,
       stats: { firepower: 90, mobility: 64, defense: 58 },
       skills: [
-        { id: "gravcore", name: "核心引力", icon: "i-gravcore", kind: "gravcore", cd: 30, cdStep: 0, desc: "向鼠标位置投掷湮灭核心，眩晕并持续吸引附近敌人；5 秒后核心解体，解除眩晕并造成伤害。", detail: () => "持续 5 秒 · 眩晕并吸引附近敌人 · 解体伤害 25 · 冷却 30 秒" },
-        { id: "blastcore", name: "核心引爆", icon: "i-blastcore", kind: "blastcore", cd: 45, cdStep: 0, desc: "向鼠标位置投掷湮灭核心，落地 1 秒后引爆，对附近每个敌人造成大量伤害。", detail: () => "落地 1 秒后引爆 · 伤害 400 · 冷却 45 秒" }
+        { id: "gravcore", name: "核心引力", icon: "i-gravcore", kind: "gravcore", cd: 30, cdStep: 0.8, desc: "向鼠标位置投掷湮灭核心，眩晕并持续吸引附近敌人；5 秒后核心解体，解除眩晕并造成伤害。", detail: () => "持续 5 秒 · 眩晕并吸引附近敌人 · 解体伤害 25" },
+        { id: "blastcore", name: "核心引爆", icon: "i-blastcore", kind: "blastcore", cd: 45, cdStep: 1, desc: "向鼠标位置投掷湮灭核心，落地 1 秒后引爆，对附近每个敌人造成大量伤害。", detail: () => "落地 1 秒后引爆 · 伤害 400" }
       ],
       ult: { name: "湮灭爆发", icon: "i-annihilate", kind: "annihilate", desc: "获得专属武器「湮灭特种步枪」：7 发子弹，命中后聚拢周围敌人并引发爆炸；若已持有则瞬间补满 7 发。", detail: () => "湮灭特种步枪 · 7 发 · 射速 1 发/秒 · 命中 75 + 聚拢 + 爆炸 200" }
     }

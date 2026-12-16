@@ -177,6 +177,7 @@
   const ANNIH_PULL_TIME = 0.32;
   const ANNIH_BLAST_R = 160;
   const ANNIH_BLAST_DAMAGE = 200;
+  const CLEAR_COLLECTION_TIME = 15;
 
   const IS_TOUCH = (() => {
     try {
@@ -246,7 +247,8 @@
   function skillCooldown(hero, index, level) {
     const s = hero.skills[index];
     if (!s.cd) return 0;
-    return Math.max(3.2, s.cd - (level - 1) * (s.cdStep || 0.7));
+    const cdStep = s.cdStep === undefined ? 0.7 : s.cdStep;
+    return Math.max(3.2, s.cd - (level - 1) * cdStep);
   }
 
   function skillUpgradeCost(index, level) {
@@ -1313,10 +1315,9 @@
     if (!r || r.phase !== "combat") return;
     if (!r.clearStarted && r.spawnRemaining <= 0 && r.sim.enemies.length === 0) {
       r.clearStarted = true;
-      r.clearTimer = 1.65;
+      r.clearTimer = CLEAR_COLLECTION_TIME;
       r.sim.phase = "cleared";
-      vacuumPickups(r.sim);
-      showBanner(`WAVE ${pad2(r.wave)}`, "区域肃清", "回收战场补给", false);
+      showBanner(`WAVE ${pad2(r.wave)}`, "区域肃清", `还有 ${CLEAR_COLLECTION_TIME} 秒收集战场补给`, false);
       addFeed(`第 <b>${r.wave}</b> 波已肃清`);
       Sound.ready();
     }
@@ -2798,7 +2799,7 @@
       } else {
         let shots = 0;
         while (p.droneFireCd <= 0 && shots < 4) {
-          p.droneFireCd += 0.01;
+          p.droneFireCd += 0.05;
           shots++;
           const a = Math.atan2(droneTarget.y - p.droneY, droneTarget.x - p.droneX);
           sim.bullets.push({
@@ -2809,7 +2810,7 @@
             vx: Math.cos(a) * 1500,
             vy: Math.sin(a) * 1500,
             speed: 1500,
-            damage: 1,
+            damage: 5,
             pierce: 0,
             knock: 3,
             life: 0.62,
@@ -7145,7 +7146,7 @@
     if (r.phase === "prep") phase = "整备阶段";
     else if (r.phase === "dying") phase = "信号中断";
     else if (r.phase === "dead") phase = "行动终止";
-    else if (r.clearStarted) phase = "区域肃清";
+    else if (r.clearStarted) phase = `区域肃清 ${Math.max(0, Math.ceil(r.clearTimer))} 秒`;
     el.hudPhase.textContent = phase;
 
     const alive = sim.enemies.reduce((n, e) => n + (e.dead ? 0 : 1), 0);
@@ -7372,13 +7373,14 @@
       ? `<span class="item-count-badge">MAX</span>`
       : `<span class="price xp"><i>XP</i>${cost}</span>`;
     const detail = def.detail ? def.detail(level) : "";
+    const cooldown = isUlt ? "" : ` · 冷却 ${skillCooldown(hero, index, level).toFixed(1)} 秒`;
     return `
 <button class="shop-item${maxed ? " maxed" : ""}" style="--accent:${isUlt ? "#f4a63a" : hero.color}" data-buy="skill:${index}" ${can ? "" : "disabled"}>
   <div class="shop-item-top">
     <span class="shop-icon"><svg><use href="#${def.icon}"></use></svg></span>
     <div class="shop-item-info">
       <div class="shop-item-name"><strong>${def.name}</strong><em>${isUlt ? "ULTIMATE" : `LV.${level}`}</em></div>
-      <div class="shop-item-desc">${def.desc}<br>${detail}</div>
+      <div class="shop-item-desc">${def.desc}<br>${detail}${cooldown}</div>
     </div>
   </div>
   <div class="shop-stats"><span class="level-pips">${pips}</span><span>${isUlt ? "终极技能" : "战术技能"}</span></div>
@@ -7535,6 +7537,11 @@
         return false;
       }
       r.xp -= cost;
+      if (index < 2 && p.skillCooldowns[index] > 0 && !(index === 1 && p.droneTimer > 0)) {
+        const cooldownReduction =
+          skillCooldown(r.hero, index, level) - skillCooldown(r.hero, index, level + 1);
+        p.skillCooldowns[index] = Math.max(0, p.skillCooldowns[index] - cooldownReduction);
+      }
       p.skillLevels[index] = level + 1;
       const name = index === 2 ? r.hero.ult.name : r.hero.skills[index].name;
       showToast(`${name} 提升至等级 ${level + 1}`, "success");

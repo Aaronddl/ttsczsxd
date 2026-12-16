@@ -1462,10 +1462,10 @@
       resolveCacti(sim, e, e.r);
     }
 
-    if (e.hp <= 0) killEnemy(sim, e);
+    if (e.hp <= 0) killEnemy(sim, e, opts);
   }
 
-  function killEnemy(sim, e) {
+  function killEnemy(sim, e, opts = {}) {
     if (e.dead) return;
     e.dead = true;
     sim.stats.kills++;
@@ -1473,7 +1473,7 @@
 
     const p = sim.player;
     const hero = sim.hero;
-    if (sim.run) {
+    if (sim.run && !opts.noUltCharge) {
       const gain = e.boss ? 8 : e.def.id === "brute" ? 2 : 1;
       const wasFull = p.ultCharge >= hero.ultCost;
       p.ultCharge = Math.min(hero.ultCost, p.ultCharge + gain);
@@ -3536,7 +3536,7 @@
         for (const e of sim.enemies) {
           if (e.dead) continue;
           if (Math.hypot(e.x - b.x, e.y - b.y) <= b.radius + e.r) {
-            damageEnemy(sim, e, ANNIH_BLAST_DAMAGE, { color: "#f0c2ff" });
+            damageEnemy(sim, e, ANNIH_BLAST_DAMAGE, { color: "#f0c2ff", noUltCharge: true });
           }
         }
         addRing(sim, b.x, b.y, "rgba(214, 139, 255, 0.9)", b.radius, 0.5, 5);
@@ -3684,7 +3684,8 @@
               knock: b.knock,
               knockAngle: Math.atan2(b.vy, b.vx),
               color: b.color,
-              noText: b.noText
+              noText: b.noText,
+              noUltCharge: b.annih
             });
             if (b.annih) annihBulletBlast(sim, e.x, e.y);
             b.pierce--;

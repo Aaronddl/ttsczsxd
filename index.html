@@ -231,6 +231,7 @@
             <div><span>鼠标</span>瞄准 / 射击</div>
             <div><span>1 · 2</span>战术技能</div>
             <div><span>Q</span>终极技能</div>
+            <div><span>滚轮 / Tab</span>切换武器</div>
           </div>
           <div class="menu-hotkeys touch-hints">
             <div><span>左摇杆</span>移动</div>
@@ -426,11 +427,16 @@
         </header>
         <div class="settings-body">
           <label class="setting-row">
-            <div><strong>主音量</strong><span>枪声、爆炸与战场环境音</span></div>
+            <div><strong>主音量</strong><span>枪声、爆炸、配乐与战场环境音</span></div>
             <div class="range-wrap">
               <input id="volumeRange" type="range" min="0" max="100" value="60">
               <output id="volumeValue">60%</output>
             </div>
+          </label>
+          <label class="setting-row">
+            <div><strong>背景音乐</strong><span>随战局动态切换的战术配乐</span></div>
+            <input id="musicToggle" class="switch-input" type="checkbox" checked>
+            <span class="switch"></span>
           </label>
           <label class="setting-row">
             <div><strong>屏幕震动</strong><span>射击、爆炸与受击时的镜头反馈</span></div>

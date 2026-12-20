@@ -120,6 +120,7 @@
     codexBody: $("codexBody"),
     volumeRange: $("volumeRange"),
     volumeValue: $("volumeValue"),
+    musicToggle: $("musicToggle"),
     shakeToggle: $("shakeToggle"),
     damageToggle: $("damageToggle"),
     particleToggle: $("particleToggle"),
@@ -177,7 +178,6 @@
   const ANNIH_PULL_TIME = 0.32;
   const ANNIH_BLAST_R = 160;
   const ANNIH_BLAST_DAMAGE = 200;
-  const CLEAR_COLLECTION_TIME = 15;
 
   const IS_TOUCH = (() => {
     try {
@@ -190,6 +190,7 @@
 
   const keys = new Set();
   const mouse = { x: 0, y: 0, down: false, inside: true };
+  const wheelState = { accum: 0, lastTime: 0, lastSwitch: 0 };
   const touchInput = { moveX: 0, moveY: 0, aimX: 0, aimY: 0, aiming: false, firing: false };
 
   /* ---------------------------------------------------------
@@ -247,13 +248,17 @@
   function skillCooldown(hero, index, level) {
     const s = hero.skills[index];
     if (!s.cd) return 0;
-    const cdStep = s.cdStep === undefined ? 0.7 : s.cdStep;
-    return Math.max(3.2, s.cd - (level - 1) * cdStep);
+    return Math.max(3.2, s.cd - (level - 1) * (s.cdStep || 0.7));
   }
 
   function skillUpgradeCost(index, level) {
     if (level >= 5) return Infinity;
     return index === 2 ? 26 + (level - 1) * 28 : 18 + (level - 1) * 22;
+  }
+
+  function ultCostFor(hero, level) {
+    if (typeof D.ultCostAt === "function") return D.ultCostAt(hero, level);
+    return hero.ultCost;
   }
 
   function armorUpgradePrice(r) {
@@ -282,7 +287,7 @@
   }
 
   const settings = Object.assign(
-    { volume: 60, shake: true, damage: true, particles: true },
+    { volume: 60, music: true, shake: true, damage: true, particles: true },
     loadJSON(SETTINGS_KEY, {})
   );
   let best = Object.assign({ wave: 0, kills: 0 }, loadJSON(BEST_KEY, {}));
@@ -293,13 +298,89 @@
   const Sound = (() => {
     let audio = null;
     let master = null;
+    let sfxBus = null;
+    let musicBus = null;
     let noiseBuffer = null;
     let lastShot = 0;
+    let lastHit = 0;
+    let lastKill = 0;
     let started = false;
+    let musicEnabled = settings.music !== false;
+    let desiredMusic = null;
+    const music = { mode: null, step: 0, nextTime: 0, timer: null };
+    const MUSIC_BUS_GAIN = 0.36;
+
+    const CHORDS = {
+      menu: [
+        { root: 38, pad: [50, 57, 62, 65], arp: [62, 65, 69, 74] },
+        { root: 34, pad: [46, 53, 58, 62], arp: [58, 62, 65, 70] },
+        { root: 43, pad: [55, 58, 62, 67], arp: [55, 58, 62, 67] },
+        { root: 45, pad: [57, 61, 64, 69], arp: [57, 61, 64, 69] }
+      ],
+      combat: [
+        { root: 38, pad: [50, 57, 62, 65], arp: [62, 65, 69, 74] },
+        { root: 34, pad: [46, 53, 58, 62], arp: [58, 62, 65, 70] },
+        { root: 31, pad: [43, 50, 55, 58], arp: [55, 58, 62, 67] },
+        { root: 33, pad: [45, 52, 57, 61], arp: [57, 61, 64, 69] }
+      ],
+      boss: [
+        { root: 38, pad: [50, 53, 57, 62], arp: [62, 65, 69, 74] },
+        { root: 34, pad: [46, 49, 53, 58], arp: [58, 62, 65, 70] },
+        { root: 31, pad: [43, 46, 50, 55], arp: [55, 58, 62, 67] },
+        { root: 33, pad: [45, 57, 61, 64], arp: [57, 61, 64, 69] }
+      ],
+      prep: [
+        { root: 38, pad: [50, 53, 57, 60], arp: [62, 65, 69, 72] },
+        { root: 34, pad: [46, 50, 53, 58], arp: [58, 62, 65, 70] },
+        { root: 41, pad: [53, 57, 60, 65], arp: [65, 69, 72, 77] },
+        { root: 36, pad: [48, 52, 55, 60], arp: [60, 64, 67, 72] }
+      ]
+    };
+    const MUSIC = {
+      menu: { bpm: 72, stepDur: 60 / 72 / 4, chords: CHORDS.menu },
+      combat: { bpm: 126, stepDur: 60 / 126 / 4, chords: CHORDS.combat },
+      boss: { bpm: 142, stepDur: 60 / 142 / 4, chords: CHORDS.boss },
+      prep: { bpm: 92, stepDur: 60 / 92 / 4, chords: CHORDS.prep }
+    };
+    const ARP_A = [0, 1, 2, 3, 2, 1, 0, 1, 2, 3, 2, 1, 0, 1, 2, 3];
+    const ARP_B = [3, 2, 1, 0, 1, 2, 3, 2, 1, 0, 1, 2, 3, 2, 1, 0];
+    const COMBAT_BASS = [0, null, 0, 0, null, 0, 0, null, 0, 0, null, 0, 7, null, 12, null];
+    const BOSS_BASS = [0, 0, 12, 0, 0, 12, 0, 0, 0, 0, 12, 0, 7, 7, 12, 12];
+    const MENU_PLUCK = { 1: 1, 4: 3, 7: 2, 10: 1, 13: 2 };
+    const PREP_ARP = [0, 1, 2, 3, 2, 1, 2, 3];
+
+    const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
+
+    function syncMusic() {
+      if (!audio) return;
+      const next = desiredMusic && MUSIC[desiredMusic] ? desiredMusic : null;
+      if (music.mode !== next) {
+        music.mode = next;
+        music.step = 0;
+        music.nextTime = audio.currentTime + 0.08;
+      }
+      if (musicBus) {
+        const target = next && musicEnabled ? MUSIC_BUS_GAIN : 0;
+        musicBus.gain.setTargetAtTime(target, audio.currentTime, 0.12);
+      }
+    }
+
+    function setMusic(mode) {
+      const next = mode && MUSIC[mode] ? mode : null;
+      if (desiredMusic === next) return;
+      desiredMusic = next;
+      syncMusic();
+    }
+
+    function setMusicEnabled(enabled) {
+      musicEnabled = !!enabled;
+      syncMusic();
+    }
 
     function init() {
       if (audio) {
         if (audio.state === "suspended") audio.resume().catch(() => {});
+        syncMusic();
         return;
       }
       const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -309,7 +390,21 @@
       master.gain.value = (settings.volume / 100) * 0.58;
       master.connect(audio.destination);
 
-      const len = Math.floor(audio.sampleRate * 1.2);
+      sfxBus = audio.createGain();
+      sfxBus.gain.value = 1;
+      const sfxComp = audio.createDynamicsCompressor();
+      sfxComp.threshold.value = -16;
+      sfxComp.knee.value = 14;
+      sfxComp.ratio.value = 5;
+      sfxComp.attack.value = 0.002;
+      sfxComp.release.value = 0.14;
+      sfxBus.connect(sfxComp).connect(master);
+
+      musicBus = audio.createGain();
+      musicBus.gain.value = 0;
+      musicBus.connect(master);
+
+      const len = Math.floor(audio.sampleRate * 1.4);
       noiseBuffer = audio.createBuffer(1, len, audio.sampleRate);
       const data = noiseBuffer.getChannelData(0);
       for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
@@ -321,165 +416,650 @@
       filter.type = "lowpass";
       filter.frequency.value = 480;
       const gain = audio.createGain();
-      gain.gain.value = 0.024;
-      wind.connect(filter).connect(gain).connect(master);
+      gain.gain.value = 0.018;
+      wind.connect(filter).connect(gain).connect(sfxBus);
       wind.start();
       started = true;
 
       if (audio.state === "suspended") audio.resume().catch(() => {});
+      syncMusic();
+      if (!music.timer) music.timer = setInterval(scheduleMusic, 40);
     }
 
     function setVolume(v) {
       if (!master) return;
+      if (audio.state === "suspended") audio.resume().catch(() => {});
       const target = (v / 100) * 0.58;
       master.gain.setTargetAtTime(target, audio.currentTime, 0.03);
     }
 
-    function noise(dur, freq, vol, type = "lowpass", delay = 0) {
+    function noiseAt(dur, freq, vol, type, t, bus, q = 0.75, slideTo = null) {
       if (!audio || !noiseBuffer) return;
-      const t = audio.currentTime + delay;
+      const out = bus || sfxBus || master;
       const src = audio.createBufferSource();
       src.buffer = noiseBuffer;
+      src.loop = true;
       const f = audio.createBiquadFilter();
       f.type = type;
-      f.frequency.setValueAtTime(freq, t);
-      f.Q.value = 0.75;
+      f.frequency.setValueAtTime(Math.max(20, freq), t);
+      if (slideTo) f.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t + dur);
+      f.Q.value = q;
       const g = audio.createGain();
       g.gain.setValueAtTime(0.0001, t);
       g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t + 0.006);
       g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      src.connect(f).connect(g).connect(master);
-      src.start(t);
+      src.connect(f).connect(g).connect(out);
+      src.start(t, Math.random() * 0.8);
       src.stop(t + dur + 0.03);
     }
 
-    function tone(freq, dur, type, vol, delay = 0, slideTo = null) {
+    function noise(dur, freq, vol, type = "lowpass", delay = 0, slideTo = null, q = 0.85) {
       if (!audio) return;
-      const t = audio.currentTime + delay;
+      noiseAt(dur, freq, vol, type, audio.currentTime + delay, sfxBus, q, slideTo);
+    }
+
+    function metalClick(t, freq = 1100, vol = 0.08, dur = 0.035, q = 1.3) {
+      noiseAt(dur, freq, vol, "bandpass", t, sfxBus, q);
+      toneAt(freq * 0.5, dur * 1.6, "square", vol * 0.28, t, freq * 0.3, sfxBus, 0.003);
+    }
+
+    function toneAt(freq, dur, type, vol, t, slideTo = null, bus = null, attack = 0.006) {
+      if (!audio) return;
+      const out = bus || sfxBus || master;
       const osc = audio.createOscillator();
       osc.type = type;
-      osc.frequency.setValueAtTime(freq, t);
+      osc.frequency.setValueAtTime(Math.max(20, freq), t);
       if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t + dur);
       const g = audio.createGain();
+      const a = Math.max(0.004, Math.min(attack, dur * 0.45));
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t + 0.008);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t + a);
       g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      osc.connect(g).connect(master);
+      osc.connect(g).connect(out);
       osc.start(t);
       osc.stop(t + dur + 0.04);
     }
 
-    function shoot(id) {
+    function tone(freq, dur, type, vol, delay = 0, slideTo = null) {
       if (!audio) return;
+      toneAt(freq, dur, type, vol, audio.currentTime + delay, slideTo, sfxBus);
+    }
+
+    function padNote(note, dur, vol, t, type = "triangle", detune = 0) {
+      if (!audio || !musicBus) return;
+      const osc = audio.createOscillator();
+      osc.type = type;
+      osc.frequency.setValueAtTime(mtof(note), t);
+      osc.detune.value = detune;
+      const g = audio.createGain();
+      const attack = Math.min(0.9, dur * 0.35);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(vol, t + attack);
+      g.gain.setValueAtTime(vol, t + dur * 0.62);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      osc.connect(g).connect(musicBus);
+      osc.start(t);
+      osc.stop(t + dur + 0.05);
+    }
+
+    function bassNote(note, dur, vol, t, filterFreq = 420) {
+      if (!audio || !musicBus) return;
+      const f = audio.createBiquadFilter();
+      f.type = "lowpass";
+      f.frequency.value = filterFreq;
+      f.Q.value = 1.1;
+      const g = audio.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      const saw = audio.createOscillator();
+      saw.type = "sawtooth";
+      saw.frequency.setValueAtTime(mtof(note + 12), t);
+      const sawGain = audio.createGain();
+      sawGain.gain.value = 0.62;
+      const sub = audio.createOscillator();
+      sub.type = "triangle";
+      sub.frequency.setValueAtTime(mtof(note), t);
+      saw.connect(f).connect(sawGain).connect(g);
+      sub.connect(g);
+      g.connect(musicBus);
+      saw.start(t);
+      sub.start(t);
+      saw.stop(t + dur + 0.04);
+      sub.stop(t + dur + 0.04);
+    }
+
+    function pluckNote(note, dur, vol, t, bus = null) {
+      toneAt(mtof(note), dur, "triangle", vol, t, null, bus || musicBus, 0.004);
+      toneAt(mtof(note) * 2, dur * 0.55, "sine", vol * 0.3, t, null, bus || musicBus, 0.004);
+    }
+
+    function musicKick(t, vol = 0.11) {
+      if (!audio || !musicBus) return;
+      const osc = audio.createOscillator();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(155, t);
+      osc.frequency.exponentialRampToValueAtTime(42, t + 0.14);
+      const g = audio.createGain();
+      g.gain.setValueAtTime(vol, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+      osc.connect(g).connect(musicBus);
+      osc.start(t);
+      osc.stop(t + 0.23);
+    }
+
+    function musicSnare(t, vol = 0.05) {
+      noiseAt(0.12, 1800, vol, "bandpass", t, musicBus, 0.9);
+      toneAt(188, 0.07, "triangle", vol * 0.35, t, 130, musicBus, 0.004);
+    }
+
+    function musicHat(t, vol = 0.014, open = false) {
+      noiseAt(open ? 0.12 : 0.035, 7800, vol, "highpass", t, musicBus, 0.6);
+    }
+
+    function musicTom(t, freq, vol = 0.07) {
+      if (!audio || !musicBus) return;
+      const osc = audio.createOscillator();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq * 1.4, t);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.55, t + 0.2);
+      const g = audio.createGain();
+      g.gain.setValueAtTime(vol, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
+      osc.connect(g).connect(musicBus);
+      osc.start(t);
+      osc.stop(t + 0.27);
+    }
+
+    function scheduleStep(cfg, mode, step, t) {
+      const bar = Math.floor(step / 16);
+      const s = step % 16;
+      const chords = cfg.chords;
+      const ch = chords[bar % chords.length];
+      const stepDur = cfg.stepDur;
+
+      if (mode === "menu") {
+        if (s === 0) {
+          for (let i = 0; i < ch.pad.length; i++) {
+            padNote(ch.pad[i], stepDur * 15.6, 0.02, t, "triangle", 6);
+            if (i < 2) padNote(ch.pad[i] + 12, stepDur * 15.6, 0.007, t, "sine", -4);
+          }
+        }
+        if (s === 0 || s === 8) bassNote(ch.root, stepDur * 7.2, 0.05, t, 300);
+        if (MENU_PLUCK[s] !== undefined) {
+          const note = ch.arp[MENU_PLUCK[s]];
+          pluckNote(note, stepDur * 2.2, 0.03, t);
+          pluckNote(note, stepDur * 2, 0.011, t + stepDur * 2.5);
+        }
+        if (s % 4 === 2) noiseAt(0.05, 5200, 0.004, "highpass", t, musicBus, 0.6);
+        return;
+      }
+
+      if (mode === "prep") {
+        if (s === 0) {
+          for (const n of ch.pad) padNote(n, stepDur * 15.6, 0.016, t, "triangle", 5);
+        }
+        if (s === 0 || s === 8) bassNote(ch.root, stepDur * 6.6, 0.046, t, 320);
+        if (s % 2 === 0) {
+          const note = ch.arp[PREP_ARP[s / 2]];
+          pluckNote(note, stepDur * 1.9, 0.022, t);
+          if (s === 0 || s === 8) pluckNote(note, stepDur * 1.8, 0.008, t + stepDur * 3);
+        }
+        if (s === 0 || s === 8) musicKick(t, 0.055);
+        if (s === 4 || s === 12) musicSnare(t, 0.016);
+        if (s % 4 === 2) musicHat(t, 0.009, false);
+        return;
+      }
+
+      if (mode === "combat") {
+        if (s === 0) {
+          for (const n of ch.pad) padNote(n, stepDur * 15.8, 0.013, t, "triangle", 5);
+        }
+        const off = COMBAT_BASS[s];
+        if (off !== null) bassNote(ch.root + off, stepDur * 0.9, 0.058, t, 520);
+        if (s === 0 || s === 4 || s === 8 || s === 12) musicKick(t, 0.12);
+        if (s === 14 && bar % 2 === 1) musicKick(t, 0.075);
+        if (s === 4 || s === 12) musicSnare(t, 0.055);
+        if (s === 15 && bar % 2 === 0) musicSnare(t, 0.022);
+        if (s % 2 === 0) musicHat(t, 0.016, s === 14 && bar % 2 === 1);
+        else musicHat(t, 0.007, false);
+        if ((s !== 4 && s !== 12) || bar % 2 === 1) {
+          const idx = (bar % 2 === 0 ? ARP_A : ARP_B)[s];
+          pluckNote(ch.arp[idx], stepDur * 1.35, 0.019, t);
+        }
+        return;
+      }
+
+      if (mode === "boss") {
+        if (s === 0) {
+          for (const n of ch.pad) padNote(n, stepDur * 15.8, 0.014, t, "triangle", 7);
+          padNote(ch.root + 12, stepDur * 15.8, 0.02, t, "sawtooth", -4);
+        }
+        bassNote(ch.root + BOSS_BASS[s], stepDur * 0.95, 0.062, t, 700);
+        if (s === 0 || s === 4 || s === 8 || s === 12) musicKick(t, 0.135);
+        if ((s === 2 || s === 10) && bar % 2 === 0) musicKick(t, 0.08);
+        if (s === 14) musicKick(t, 0.085);
+        if (s === 4 || s === 12) musicSnare(t, 0.062);
+        if (s === 7 || s === 15) musicSnare(t, 0.026);
+        if (s % 2 === 0) musicHat(t, 0.018, s === 14);
+        else musicHat(t, 0.008, false);
+        if (bar % 4 === 3 && s >= 12) musicTom(t, [150, 122, 96, 76][s - 12], 0.075);
+        const idx = (bar % 2 === 0 ? ARP_A : ARP_B)[s];
+        pluckNote(ch.arp[idx] + 12, stepDur * 1.2, 0.015, t);
+        if (s === 0 || s === 6 || s === 8) {
+          toneAt(mtof(ch.arp[0] + 12), stepDur * 2.4, "sawtooth", 0.012, t, null, musicBus, 0.012);
+        }
+      }
+    }
+
+    function scheduleMusic() {
+      if (!audio || !started) return;
+      if (audio.state !== "running") {
+        music.nextTime = audio.currentTime + 0.08;
+        return;
+      }
+      const cfg = music.mode ? MUSIC[music.mode] : null;
+      if (!cfg) return;
       const now = audio.currentTime;
-      if (now - lastShot < 0.024) return;
+      if (music.nextTime < now - 0.4) music.nextTime = now + 0.05;
+      const horizon = now + 0.22;
+      let guard = 0;
+      while (music.nextTime < horizon && guard < 12) {
+        if (musicEnabled) scheduleStep(cfg, music.mode, music.step, music.nextTime);
+        music.nextTime += cfg.stepDur;
+        music.step++;
+        guard++;
+      }
+    }
+
+    function shoot(id) {
+      if (!started) return;
+      if (audio.state === "suspended") audio.resume().catch(() => {});
+      const now = audio.currentTime;
+      if (now - lastShot < 0.022) return;
       lastShot = now;
-      const map = {
-        pistol: [0.05, 1350, 0.045, 92],
-        smg: [0.032, 1750, 0.026, 108],
-        shotgun: [0.11, 780, 0.08, 62],
-        rifle: [0.045, 1280, 0.045, 88],
-        sniper: [0.16, 560, 0.09, 48],
-        minigun: [0.028, 1600, 0.022, 105],
-        annihgun: [0.16, 1080, 0.09, 62]
-      };
-      const m = map[id] || map.pistol;
-      noise(m[0], m[1], m[2], "bandpass");
-      tone(m[3], m[0] * 0.85, "triangle", m[2] * 0.7, 0, m[3] * 0.55);
+      const vary = 0.94 + Math.random() * 0.12;
+      switch (id) {
+        case "smg":
+          noise(0.04, 2500 * vary, 0.15, "bandpass", 0, 1500, 1.1);
+          tone(178 * vary, 0.038, "square", 0.095, 0, 92);
+          noise(0.11, 640, 0.03, "lowpass", 0.008);
+          break;
+        case "shotgun":
+          noise(0.24, 880 * vary, 0.3, "lowpass", 0, 230, 0.7);
+          noise(0.09, 2300 * vary, 0.15, "bandpass", 0, 850, 0.9);
+          tone(88 * vary, 0.22, "sawtooth", 0.19, 0, 32);
+          tone(58, 0.26, "sine", 0.13, 0, 28);
+          noise(0.4, 250, 0.095, "lowpass", 0.045);
+          break;
+        case "rifle":
+          noise(0.07, 1450 * vary, 0.21, "bandpass", 0, 560, 0.85);
+          tone(114 * vary, 0.07, "sawtooth", 0.135, 0, 46);
+          noise(0.2, 470, 0.065, "lowpass", 0.02);
+          noise(0.02, 3300, 0.028, "highpass", 0.03);
+          break;
+        case "sniper":
+          noise(0.1, 1150 * vary, 0.28, "bandpass", 0, 460, 0.8);
+          noise(0.6, 300, 0.13, "lowpass", 0.03);
+          noise(0.48, 2800, 0.055, "highpass", 0.015);
+          tone(82 * vary, 0.28, "square", 0.17, 0, 24);
+          tone(60, 0.52, "sine", 0.13, 0.05, 32);
+          tone(2300 * vary, 0.1, "sine", 0.06, 0, 560);
+          noise(0.28, 680, 0.038, "bandpass", 0.17, 320);
+          break;
+        case "minigun":
+          noise(0.032, 1650 * vary, 0.15, "bandpass", 0, 1150, 1.0);
+          tone(138 * vary, 0.032, "square", 0.1, 0, 68);
+          noise(0.08, 500, 0.042, "lowpass", 0.006);
+          break;
+        case "annihgun":
+          noise(0.19, 820 * vary, 0.24, "bandpass", 0, 240, 0.9);
+          tone(176 * vary, 0.25, "sawtooth", 0.18, 0, 40);
+          tone(1080 * vary, 0.2, "sine", 0.095, 0, 210);
+          tone(540, 0.17, "square", 0.055, 0.02, 88);
+          noise(0.44, 210, 0.085, "lowpass", 0.05);
+          noise(0.16, 3200, 0.03, "highpass", 0.06);
+          break;
+        default:
+          noise(0.075, 1900 * vary, 0.2, "bandpass", 0, 680, 0.8);
+          tone(152 * vary, 0.075, "square", 0.12, 0, 60);
+          noise(0.27, 410, 0.06, "lowpass", 0.012);
+          noise(0.018, 3600, 0.03, "highpass", 0.05);
+      }
     }
 
     return {
       init,
       setVolume,
+      setMusic,
+      setMusicEnabled,
       click() {
         if (!started) return;
-        tone(520, 0.045, "sine", 0.025);
+        tone(620, 0.045, "sine", 0.026);
+        tone(930, 0.03, "sine", 0.01, 0.01);
       },
       buy() {
         if (!started) return;
         tone(660, 0.07, "triangle", 0.038);
         tone(990, 0.12, "sine", 0.026, 0.055);
+        tone(1320, 0.16, "sine", 0.018, 0.11);
+      },
+      upgrade() {
+        if (!started) return;
+        tone(523, 0.08, "triangle", 0.036);
+        tone(659, 0.08, "triangle", 0.036, 0.07);
+        tone(784, 0.1, "triangle", 0.036, 0.14);
+        tone(1047, 0.24, "sine", 0.032, 0.21);
+        noise(0.18, 5200, 0.012, "highpass", 0.2);
       },
       error() {
         if (!started) return;
-        tone(142, 0.12, "square", 0.035, 0, 96);
+        tone(150, 0.11, "square", 0.035, 0, 100);
+        tone(120, 0.14, "square", 0.03, 0.09, 82);
       },
       shoot,
       empty() {
         if (!started) return;
-        tone(90, 0.035, "square", 0.02, 0, 60);
+        tone(94, 0.04, "square", 0.022, 0, 62);
+        noise(0.025, 2400, 0.012, "bandpass");
       },
-      reload() {
+      switchWeapon() {
         if (!started) return;
-        noise(0.035, 1200, 0.025, "bandpass");
-        noise(0.045, 820, 0.032, "bandpass", 0.16);
-        tone(250, 0.05, "square", 0.012, 0.19, 180);
+        noise(0.03, 1900, 0.026, "bandpass");
+        noise(0.04, 900, 0.03, "bandpass", 0.055);
+        tone(280, 0.05, "square", 0.012, 0.06, 190);
+        tone(420, 0.04, "square", 0.008, 0.11, 300);
+      },
+      reload(id) {
+        if (!started) return;
+        if (audio.state === "suspended") audio.resume().catch(() => {});
+        const t0 = audio.currentTime + 0.015;
+        if (id === "pistol") {
+          metalClick(t0 + 0.02, 2100, 0.08, 0.028);
+          noiseAt(0.1, 1000, 0.07, "bandpass", t0 + 0.09, sfxBus, 0.9, 420);
+          metalClick(t0 + 0.52, 1150, 0.11, 0.04);
+          toneAt(190, 0.06, "square", 0.045, t0 + 0.53, 120, sfxBus, 0.003);
+          noiseAt(0.12, 1400, 0.08, "bandpass", t0 + 0.82, sfxBus, 1.0, 700);
+          metalClick(t0 + 0.9, 1750, 0.1, 0.035);
+        } else if (id === "smg") {
+          metalClick(t0 + 0.02, 1900, 0.085, 0.03);
+          noiseAt(0.12, 1100, 0.07, "bandpass", t0 + 0.08, sfxBus, 0.9, 460);
+          metalClick(t0 + 0.72, 1050, 0.115, 0.045);
+          toneAt(170, 0.06, "square", 0.045, t0 + 0.73, 105, sfxBus, 0.003);
+          noiseAt(0.09, 1500, 0.09, "bandpass", t0 + 1.12, sfxBus, 1.1, 800);
+          metalClick(t0 + 1.2, 1500, 0.095, 0.04);
+        } else if (id === "shotgun") {
+          for (let i = 0; i < 4; i++) {
+            const t = t0 + 0.12 + i * 0.3;
+            noiseAt(0.06, 620, 0.085, "lowpass", t, sfxBus, 0.8);
+            toneAt(140, 0.05, "square", 0.04, t, 90, sfxBus, 0.003);
+            metalClick(t + 0.04, 1700, 0.06, 0.03);
+          }
+          noiseAt(0.09, 900, 0.1, "bandpass", t0 + 1.42, sfxBus, 1.0, 500);
+          metalClick(t0 + 1.42, 1050, 0.1, 0.05);
+          noiseAt(0.1, 760, 0.11, "bandpass", t0 + 1.62, sfxBus, 1.0, 1300);
+          metalClick(t0 + 1.63, 1300, 0.1, 0.045);
+        } else if (id === "rifle") {
+          metalClick(t0 + 0.02, 1800, 0.09, 0.03);
+          noiseAt(0.13, 900, 0.075, "bandpass", t0 + 0.09, sfxBus, 0.9, 400);
+          metalClick(t0 + 0.78, 980, 0.125, 0.05);
+          toneAt(150, 0.07, "square", 0.05, t0 + 0.79, 92, sfxBus, 0.003);
+          noiseAt(0.1, 1300, 0.095, "bandpass", t0 + 1.22, sfxBus, 1.1, 620);
+          metalClick(t0 + 1.32, 1250, 0.11, 0.045);
+          metalClick(t0 + 1.38, 1650, 0.08, 0.03);
+        } else if (id === "sniper") {
+          metalClick(t0 + 0.08, 900, 0.11, 0.06, 1.0);
+          noiseAt(0.16, 700, 0.09, "bandpass", t0 + 0.16, sfxBus, 1.0, 320);
+          metalClick(t0 + 0.86, 1050, 0.12, 0.05);
+          toneAt(128, 0.08, "square", 0.05, t0 + 0.87, 76, sfxBus, 0.003);
+          noiseAt(0.2, 520, 0.1, "bandpass", t0 + 1.55, sfxBus, 0.95, 1200);
+          metalClick(t0 + 1.72, 760, 0.13, 0.06, 1.1);
+          toneAt(96, 0.09, "square", 0.055, t0 + 1.73, 60, sfxBus, 0.003);
+        } else if (id === "minigun") {
+          metalClick(t0 + 0.04, 780, 0.12, 0.06, 0.9);
+          for (let i = 0; i < 6; i++) {
+            metalClick(t0 + 0.35 + i * 0.16, 1500 + (i % 2) * 500, 0.06, 0.03);
+          }
+          noiseAt(0.18, 480, 0.11, "lowpass", t0 + 1.45, sfxBus, 0.8, 220);
+          toneAt(90, 0.12, "square", 0.055, t0 + 1.46, 55, sfxBus, 0.003);
+          toneAt(110, 1.05, "sawtooth", 0.045, t0 + 2.0, 260, sfxBus, 0.08);
+          noiseAt(0.3, 300, 0.06, "lowpass", t0 + 2.55, sfxBus, 0.8, 900);
+          metalClick(t0 + 3.2, 1000, 0.11, 0.05);
+        } else if (id === "annihgun") {
+          toneAt(380, 0.5, "sine", 0.07, t0 + 0.05, 1400, sfxBus, 0.05);
+          toneAt(760, 0.4, "triangle", 0.045, t0 + 0.18, 2100, sfxBus, 0.04);
+          noiseAt(0.45, 2400, 0.03, "bandpass", t0 + 0.1, sfxBus, 1.0, 4200);
+        } else {
+          metalClick(t0 + 0.03, 1400, 0.09, 0.035);
+          noiseAt(0.1, 820, 0.08, "bandpass", t0 + 0.12, sfxBus, 0.95, 480);
+          metalClick(t0 + 0.5, 1150, 0.11, 0.045);
+          toneAt(180, 0.06, "square", 0.045, t0 + 0.51, 115, sfxBus, 0.003);
+        }
       },
       hit() {
         if (!started) return;
-        noise(0.025, 900, 0.018, "bandpass");
+        const now = audio.currentTime;
+        if (now - lastHit < 0.028) return;
+        lastHit = now;
+        const f = 820 + Math.random() * 560;
+        noise(0.026, f, 0.018, "bandpass");
+        if (Math.random() < 0.35) tone(240, 0.03, "triangle", 0.008, 0, 150);
       },
-      kill() {
+      kill(kind) {
         if (!started) return;
-        noise(0.16, 300, 0.04, "lowpass");
-        tone(72, 0.18, "sine", 0.035, 0, 45);
+        const now = audio.currentTime;
+        if (now - lastKill < 0.045) return;
+        lastKill = now;
+        if (kind === "boss") {
+          noise(0.9, 220, 0.11, "lowpass");
+          tone(70, 0.9, "sawtooth", 0.07, 0, 30);
+          tone(180, 0.5, "triangle", 0.04, 0.1, 45);
+          noise(0.5, 1500, 0.04, "bandpass", 0.05);
+        } else if (kind === "brute") {
+          noise(0.28, 260, 0.06, "lowpass");
+          tone(66, 0.3, "sine", 0.045, 0, 38);
+          noise(0.1, 1000, 0.03, "bandpass");
+        } else {
+          noise(0.15 + Math.random() * 0.06, 280 + Math.random() * 120, 0.035, "lowpass");
+          tone(68 + Math.random() * 18, 0.17, "sine", 0.03, 0, 42);
+        }
       },
       pickup(type) {
         if (!started) return;
         if (type === "cash") {
-          tone(920, 0.05, "square", 0.018);
-          tone(1320, 0.09, "square", 0.016, 0.045);
+          tone(1040, 0.05, "square", 0.016);
+          tone(1560, 0.1, "square", 0.014, 0.045);
+          tone(2080, 0.1, "sine", 0.01, 0.08);
         } else if (type === "crystal") {
-          tone(780, 0.1, "sine", 0.028);
-          tone(1170, 0.16, "sine", 0.024, 0.04);
+          tone(780, 0.1, "sine", 0.026);
+          tone(1170, 0.16, "sine", 0.022, 0.04);
+          tone(1760, 0.2, "sine", 0.012, 0.09);
         } else {
-          tone(640, 0.07, "sine", 0.025);
-          tone(960, 0.09, "sine", 0.02, 0.055);
+          tone(640, 0.07, "sine", 0.024);
+          tone(960, 0.09, "sine", 0.018, 0.055);
         }
       },
       hurt() {
         if (!started) return;
-        noise(0.18, 330, 0.07, "lowpass");
-        tone(95, 0.22, "sawtooth", 0.035, 0, 55);
+        noise(0.2, 320, 0.075, "lowpass");
+        tone(98, 0.24, "sawtooth", 0.038, 0, 52);
+        tone(62, 0.2, "sine", 0.04, 0, 40);
       },
       explosion(big = false) {
         if (!started) return;
-        noise(big ? 0.55 : 0.32, big ? 190 : 260, big ? 0.14 : 0.085, "lowpass");
-        tone(58, big ? 0.55 : 0.34, "sine", big ? 0.1 : 0.055, 0, 28);
+        if (big) {
+          noise(0.62, 180, 0.145, "lowpass");
+          noise(0.3, 900, 0.05, "bandpass");
+          tone(58, 0.6, "sine", 0.11, 0, 26);
+          tone(110, 0.35, "sawtooth", 0.05, 0, 34);
+          noise(0.5, 260, 0.06, "lowpass", 0.12);
+        } else {
+          noise(0.34, 250, 0.085, "lowpass");
+          noise(0.15, 1100, 0.03, "bandpass", 0.01);
+          tone(62, 0.36, "sine", 0.055, 0, 30);
+        }
       },
       skill(kind) {
         if (!started) return;
-        if (kind === "frost" || kind === "nova" || kind === "blink") {
-          tone(1240, 0.18, "sine", 0.035, 0, 460);
-          noise(0.2, 2600, 0.025, "highpass");
-        } else if (kind === "barrier") {
-          tone(260, 0.3, "triangle", 0.03, 0, 540);
-        } else {
-          noise(0.18, 620, 0.045, "bandpass");
-          tone(180, 0.17, "triangle", 0.03, 0, 320);
+        if (kind === "frost" || kind === "nova") {
+          tone(1320, 0.2, "sine", 0.035, 0, 420);
+          tone(880, 0.24, "sine", 0.022, 0.05, 300);
+          noise(0.24, 3000, 0.026, "highpass");
+          if (kind === "nova") noise(0.3, 5200, 0.014, "highpass", 0.08);
+          return;
+        }
+        switch (kind) {
+          case "roll":
+            noise(0.18, 700, 0.045, "bandpass", 0, 1800);
+            tone(220, 0.14, "triangle", 0.02, 0, 110);
+            noise(0.12, 300, 0.03, "lowpass", 0.12);
+            break;
+          case "focus":
+            tone(523, 0.14, "sine", 0.032);
+            tone(659, 0.16, "sine", 0.03, 0.07);
+            tone(784, 0.2, "sine", 0.03, 0.14);
+            tone(1047, 0.34, "triangle", 0.028, 0.21);
+            noise(0.3, 4200, 0.014, "highpass", 0.16);
+            break;
+          case "barrier":
+            tone(240, 0.32, "triangle", 0.032, 0, 520);
+            tone(360, 0.36, "sine", 0.022, 0.04, 720);
+            noise(0.2, 1400, 0.014, "bandpass", 0.02);
+            break;
+          case "stomp":
+            noise(0.34, 190, 0.09, "lowpass");
+            tone(58, 0.38, "sine", 0.085, 0, 28);
+            tone(120, 0.2, "sawtooth", 0.03, 0, 50);
+            noise(0.26, 520, 0.04, "bandpass", 0.05);
+            break;
+          case "blink":
+            tone(1500, 0.16, "sine", 0.03, 0, 320);
+            noise(0.2, 2400, 0.03, "bandpass", 0, 600);
+            tone(620, 0.12, "triangle", 0.018, 0.08, 180);
+            break;
+          case "pulse":
+            tone(180, 0.26, "sawtooth", 0.04, 0, 760);
+            noise(0.24, 900, 0.04, "bandpass", 0, 2600);
+            tone(860, 0.16, "sine", 0.024, 0.1, 300);
+            break;
+          case "backlash":
+            tone(130, 0.42, "sawtooth", 0.036, 0, 170);
+            tone(196, 0.44, "triangle", 0.028, 0.03, 240);
+            noise(0.3, 420, 0.022, "bandpass", 0.02);
+            break;
+          case "repair":
+            tone(440, 0.1, "sine", 0.026);
+            tone(554, 0.1, "sine", 0.026, 0.09);
+            tone(659, 0.1, "sine", 0.026, 0.18);
+            tone(880, 0.22, "triangle", 0.024, 0.27);
+            noise(0.24, 3600, 0.012, "highpass", 0.1);
+            break;
+          case "agent":
+            tone(760, 0.08, "square", 0.022);
+            tone(1010, 0.08, "square", 0.02, 0.08);
+            tone(1280, 0.12, "sine", 0.022, 0.16);
+            noise(0.18, 2000, 0.02, "bandpass", 0.02);
+            break;
+          case "gravcore":
+            tone(320, 0.42, "sawtooth", 0.036, 0, 90);
+            tone(150, 0.4, "sine", 0.036, 0.05, 70);
+            noise(0.34, 700, 0.026, "bandpass", 0.02, 260);
+            break;
+          case "blastcore":
+            tone(220, 0.3, "sawtooth", 0.034, 0, 520);
+            noise(0.25, 1300, 0.03, "bandpass", 0.02);
+            tone(660, 0.18, "square", 0.016, 0.16, 880);
+            break;
+          case "throw":
+            noise(0.22, 600, 0.04, "bandpass", 0, 1700);
+            tone(300, 0.12, "triangle", 0.014, 0, 520);
+            break;
+          case "fire":
+            noise(0.34, 520, 0.06, "bandpass", 0, 1700);
+            tone(180, 0.3, "sawtooth", 0.026, 0, 90);
+            noise(0.4, 2200, 0.018, "highpass", 0.1);
+            break;
+          case "decoy":
+            tone(980, 0.07, "square", 0.02);
+            tone(980, 0.07, "square", 0.02, 0.12);
+            tone(1320, 0.1, "square", 0.018, 0.24);
+            noise(0.12, 2800, 0.014, "bandpass", 0.04);
+            break;
+          default:
+            noise(0.18, 620, 0.045, "bandpass");
+            tone(180, 0.17, "triangle", 0.03, 0, 320);
         }
       },
-      ult() {
+      ult(kind) {
         if (!started) return;
-        tone(110, 0.5, "sawtooth", 0.055, 0, 320);
-        tone(440, 0.6, "sine", 0.045, 0.08, 1000);
-        noise(0.55, 1800, 0.05, "bandpass", 0.05);
-        tone(660, 0.4, "triangle", 0.035, 0.3, 130);
+        if (kind === "storm") {
+          tone(120, 0.42, "sawtooth", 0.06, 0, 250);
+          for (let i = 0; i < 7; i++) {
+            tone(440 * Math.pow(1.0595, i * 2), 0.11, "square", 0.028, i * 0.055, null);
+          }
+          noise(0.52, 1800, 0.05, "bandpass", 0.05);
+          tone(880, 0.34, "triangle", 0.034, 0.28, 220);
+        } else if (kind === "fortress") {
+          tone(74, 0.72, "sawtooth", 0.07, 0, 48);
+          tone(148, 0.8, "triangle", 0.05, 0.05, 120);
+          noise(0.42, 320, 0.07, "lowpass", 0.02);
+          tone(220, 0.5, "sine", 0.03, 0.2, 330);
+        } else if (kind === "zero") {
+          tone(1600, 0.52, "sine", 0.04, 0, 220);
+          tone(1200, 0.72, "triangle", 0.035, 0.1, 180);
+          noise(0.8, 2600, 0.05, "highpass", 0.05);
+          tone(70, 0.62, "sine", 0.06, 0, 35);
+          noise(0.5, 520, 0.05, "bandpass", 0.4);
+        } else if (kind === "blackshield") {
+          tone(82, 0.82, "sawtooth", 0.065, 0, 55);
+          tone(123, 0.82, "triangle", 0.045, 0, 82);
+          tone(247, 0.52, "sine", 0.025, 0.15, 196);
+          noise(0.42, 400, 0.04, "lowpass", 0.02);
+        } else if (kind === "laser") {
+          tone(180, 0.36, "sawtooth", 0.05, 0, 1200);
+          tone(1400, 0.12, "square", 0.03, 0.33, 700);
+          noise(0.72, 1500, 0.055, "bandpass", 0.35);
+          tone(220, 0.62, "sawtooth", 0.04, 0.35, 180);
+        } else if (kind === "annihilate") {
+          tone(98, 0.82, "sawtooth", 0.06, 0, 70);
+          tone(147, 0.82, "sawtooth", 0.045, 0, 98);
+          tone(196, 0.72, "triangle", 0.04, 0.05, 130);
+          noise(0.6, 700, 0.045, "bandpass", 0.1);
+          tone(700, 0.52, "sine", 0.03, 0.35, 180);
+        } else {
+          tone(110, 0.5, "sawtooth", 0.055, 0, 320);
+          tone(440, 0.6, "sine", 0.045, 0.08, 1000);
+          noise(0.55, 1800, 0.05, "bandpass", 0.05);
+          tone(660, 0.4, "triangle", 0.035, 0.3, 130);
+        }
       },
       wave() {
         if (!started) return;
         tone(180, 0.18, "sawtooth", 0.035);
         tone(240, 0.32, "sawtooth", 0.032, 0.18, 185);
+        tone(90, 0.4, "sine", 0.045, 0.02, 60);
+        noise(0.24, 900, 0.02, "bandpass", 0.18);
+      },
+      bossRoar() {
+        if (!started) return;
+        tone(96, 0.7, "sawtooth", 0.075, 0, 42);
+        tone(64, 0.8, "sawtooth", 0.06, 0.08, 32);
+        noise(0.7, 320, 0.075, "lowpass", 0.05);
+        noise(0.5, 900, 0.03, "bandpass", 0.2);
       },
       ready() {
         if (!started) return;
-        tone(520, 0.12, "sine", 0.025);
-        tone(780, 0.22, "sine", 0.025, 0.11);
+        tone(523, 0.12, "sine", 0.026);
+        tone(784, 0.14, "sine", 0.026, 0.1);
+        tone(1047, 0.26, "triangle", 0.028, 0.2);
+        noise(0.2, 5200, 0.012, "highpass", 0.2);
       },
       death() {
         if (!started) return;
-        tone(120, 0.8, "sawtooth", 0.06, 0, 36);
-        noise(0.8, 220, 0.06, "lowpass", 0.12);
+        tone(120, 0.85, "sawtooth", 0.06, 0, 36);
+        tone(190, 0.55, "triangle", 0.04, 0.12, 55);
+        noise(0.85, 220, 0.065, "lowpass", 0.12);
+        noise(0.5, 900, 0.03, "bandpass", 0.3);
       }
     };
   })();
@@ -874,13 +1454,14 @@
     mouse.down = false;
     resetTouchInput();
 
+    Sound.setMusic(bossWave ? "boss" : "combat");
     if (bossWave) {
       spawnEnemy(r.sim, "boss");
       r.spawnRemaining--;
       r.spawnTimer = 1.8;
       showBanner(`WAVE ${pad2(waveNumber)}`, "高危感染体接近", "沙暴屠夫已经进入战区", true);
       addFeed("检测到 <b>沙暴屠夫</b> 信号", true);
-      Sound.ult();
+      Sound.bossRoar();
     } else {
       showBanner(`WAVE ${pad2(waveNumber)}`, "尸潮来袭", "肃清所有感染者", false);
       addFeed(`第 <b>${waveNumber}</b> 波尸潮来袭`);
@@ -936,6 +1517,7 @@
     updateShopMeta();
     updatePrepTimerUI();
     showBanner(`WAVE ${pad2(r.wave)}`, "区域肃清", "进入 45 秒军备整备", false);
+    Sound.setMusic("prep");
     Sound.ready();
   }
 
@@ -974,6 +1556,7 @@
     el.pauseKills.textContent = fmtNum(run.sim.stats.kills);
     el.pauseCash.textContent = `$${fmtNum(run.cash)}`;
     el.pauseScreen.classList.remove("hidden");
+    Sound.setMusic(null);
     Sound.click();
   }
 
@@ -983,7 +1566,10 @@
     el.pauseScreen.classList.add("hidden");
     mouse.down = false;
     resetTouchInput();
-    if (run.phase === "combat") document.body.classList.add("in-combat");
+    if (run.phase === "combat") {
+      document.body.classList.add("in-combat");
+      Sound.setMusic(run.wave % 5 === 0 ? "boss" : "combat");
+    }
     Sound.click();
   }
 
@@ -1147,6 +1733,7 @@
     document.body.classList.remove("in-combat");
     addShake(run.sim, 18);
     addScreenFlash(run.sim, "rgba(152, 28, 19, 0.35)", 0.7);
+    Sound.setMusic(null);
     Sound.death();
     addFeed("干员生命信号消失", true);
   }
@@ -1198,6 +1785,7 @@
     resetTouchInput();
     keys.clear();
     updateMenuBest();
+    Sound.setMusic("menu");
     Sound.click();
   }
 
@@ -1315,9 +1903,10 @@
     if (!r || r.phase !== "combat") return;
     if (!r.clearStarted && r.spawnRemaining <= 0 && r.sim.enemies.length === 0) {
       r.clearStarted = true;
-      r.clearTimer = CLEAR_COLLECTION_TIME;
+      r.clearTimer = 1.65;
       r.sim.phase = "cleared";
-      showBanner(`WAVE ${pad2(r.wave)}`, "区域肃清", `还有 ${CLEAR_COLLECTION_TIME} 秒收集战场补给`, false);
+      vacuumPickups(r.sim);
+      showBanner(`WAVE ${pad2(r.wave)}`, "区域肃清", "回收战场补给", false);
       addFeed(`第 <b>${r.wave}</b> 波已肃清`);
       Sound.ready();
     }
@@ -1476,9 +2065,10 @@
     const hero = sim.hero;
     if (sim.run && !opts.noUltCharge) {
       const gain = e.boss ? 8 : e.def.id === "brute" ? 2 : 1;
-      const wasFull = p.ultCharge >= hero.ultCost;
-      p.ultCharge = Math.min(hero.ultCost, p.ultCharge + gain);
-      if (!wasFull && p.ultCharge >= hero.ultCost && !p.ultFullAnnounced) {
+      const cost = ultCostFor(hero, p.skillLevels[2]);
+      const wasFull = p.ultCharge >= cost;
+      p.ultCharge = Math.min(cost, p.ultCharge + gain);
+      if (!wasFull && p.ultCharge >= cost && !p.ultFullAnnounced) {
         p.ultFullAnnounced = true;
         addFeed("<b>终极技能已充能完毕</b> · 按 Q 释放", false);
         showToast("终极技能充能完毕 · 按 Q 释放", "gold");
@@ -1512,7 +2102,7 @@
     if (sim.groundMarks.length > 90) sim.groundMarks.shift();
 
     addRing(sim, e.x, e.y, "rgba(120, 73, 43, 0.35)", e.r * 2.2, 0.4, 1);
-    Sound.kill();
+    Sound.kill(e.boss ? "boss" : e.def && e.def.id === "brute" ? "brute" : "normal");
     addShake(sim, e.boss ? 8 : 1.2);
 
     if (e.boss) {
@@ -1771,7 +2361,7 @@
     if (!ws || ws.ammo >= w.mag || ws.reserve <= 0) return;
     p.reloadDuration = Math.max(0.55, w.reload * sim.hero.reloadMult);
     p.reloadTimer = p.reloadDuration;
-    Sound.reload();
+    Sound.reload(p.weaponId);
   }
 
   function finishReload(sim) {
@@ -1954,7 +2544,7 @@
     p.bloom = 0;
     refreshWeaponSlots();
     updateHud(true);
-    Sound.click();
+    Sound.switchWeapon();
   }
 
   /* ---------------------------------------------------------
@@ -2072,7 +2662,7 @@
         });
       }
       addShake(sim, 9);
-      Sound.explosion(false);
+      Sound.skill("stomp");
     } else if (kind === "nova") {
       const radius = 145 + lv * 17;
       for (const e of sim.enemies) {
@@ -2135,7 +2725,7 @@
         });
       }
       addRing(sim, p.x, p.y, "rgba(128, 241, 230, 0.55)", 36, 0.35, 2);
-      Sound.skill("frost");
+      Sound.skill("blink");
     } else if (kind === "pulse") {
       sim.waves.push({
         x0: p.x,
@@ -2165,7 +2755,7 @@
         });
       }
       addShake(sim, 4);
-      Sound.skill("nova");
+      Sound.skill("pulse");
     } else if (kind === "backlash") {
       p.backlashTimer = 10;
       addRing(sim, p.x, p.y, "rgba(167, 139, 250, 0.65)", 52, 0.5, 3);
@@ -2184,7 +2774,7 @@
         });
       }
       addFeed("<b>反噬</b> 已激活 · 10 秒内反弹 120% 伤害");
-      Sound.skill("barrier");
+      Sound.skill("backlash");
     } else if (kind === "repair") {
       if (p.hp >= p.maxHp) {
         addFeed("<b>自维修</b> · 生命值已满");
@@ -2208,7 +2798,7 @@
         });
       }
       addFeed("<b>自维修</b> 已启动 · 维修期间无法使用武器");
-      Sound.skill("barrier");
+      Sound.skill("repair");
     } else if (kind === "agent") {
       p.droneTimer = 16;
       p.droneFireCd = 0;
@@ -2230,7 +2820,7 @@
         });
       }
       addFeed("<b>代理</b> 无人机已部署 · 持续 16 秒");
-      Sound.skill("focus");
+      Sound.skill("agent");
     } else if (kind === "gravcore" || kind === "blastcore") {
       const isBlast = kind === "blastcore";
       let dx = aimPoint.x - p.x;
@@ -2266,7 +2856,7 @@
       addFeed(isBlast
         ? "<b>核心引爆</b> · 湮灭核心已投出 · 1 秒后引爆"
         : "<b>核心引力</b> · 湮灭核心已投出 · 持续 5 秒");
-      Sound.skill(isBlast ? "throw" : "barrier");
+      Sound.skill(kind);
     }
     updateHud(true);
   }
@@ -2277,8 +2867,9 @@
     const p = sim.player;
     const hero = run.hero;
     const lv = p.skillLevels[2];
-    if (p.ultCharge < hero.ultCost) {
-      addFeed(`终极技能尚未充能 <b>${Math.floor(p.ultCharge)}/${hero.ultCost}</b>`);
+    const cost = ultCostFor(hero, lv);
+    if (p.ultCharge < cost) {
+      addFeed(`终极技能尚未充能 <b>${Math.floor(p.ultCharge)}/${cost}</b>`);
       Sound.error();
       return;
     }
@@ -2422,7 +3013,7 @@
         });
       }
     }
-    Sound.ult();
+    Sound.ult(kind);
     addShake(sim, 10);
     updateHud(true);
   }
@@ -2461,7 +3052,7 @@
       duration: 0.48,
       spin: rand(-8, 8)
     });
-    Sound.skill(typeId === "molotov" ? "fire" : typeId === "cryo" ? "frost" : "throw");
+    Sound.skill(typeId === "molotov" ? "fire" : typeId === "cryo" ? "frost" : typeId === "decoy" ? "decoy" : "throw");
     addFeed(`投掷 <b>${ITEMS[typeId].name}</b>`);
   }
 
@@ -2537,7 +3128,7 @@
         pulse: 0
       });
       addRing(sim, x, y, "rgba(246, 222, 143, 0.6)", 70, 0.5, 2);
-      Sound.ready();
+      Sound.skill("decoy");
     } else if (type === "gravcore") {
       sim.cores.push({
         kind: "grav",
@@ -2799,7 +3390,7 @@
       } else {
         let shots = 0;
         while (p.droneFireCd <= 0 && shots < 4) {
-          p.droneFireCd += 0.05;
+          p.droneFireCd += 0.01;
           shots++;
           const a = Math.atan2(droneTarget.y - p.droneY, droneTarget.x - p.droneX);
           sim.bullets.push({
@@ -2810,7 +3401,7 @@
             vx: Math.cos(a) * 1500,
             vy: Math.sin(a) * 1500,
             speed: 1500,
-            damage: 5,
+            damage: 1,
             pierce: 0,
             knock: 3,
             life: 0.62,
@@ -2841,7 +3432,7 @@
         p.skillCooldowns[1] = skillCooldown(sim.hero, 1, p.skillLevels[1]);
         addRing(sim, p.droneX, p.droneY, "rgba(143, 226, 255, 0.6)", 36, 0.4, 2);
         addFeed("<b>代理</b> 无人机已销毁 · 技能进入冷却");
-        Sound.skill("barrier");
+        Sound.skill("repair");
       } else {
         p.skillCooldowns[1] = p.droneTimer;
       }
@@ -6057,6 +6648,7 @@
 
   function showHeroScreen() {
     App.view = "heroes";
+    Sound.setMusic("menu");
     el.menuScreen.classList.add("hidden");
     el.heroScreen.classList.remove("hidden");
     el.hud.classList.add("hidden");
@@ -6864,6 +7456,7 @@
   function buildRunHud(r) {
     const hero = r.hero;
     const p = r.sim.player;
+    const ultCost = ultCostFor(hero, p.skillLevels[2]);
     el.hudAvatar.textContent = hero.en.slice(0, 1);
     el.hudAvatar.style.color = hero.color;
     el.hudHeroName.textContent = hero.name;
@@ -6889,7 +7482,7 @@
   <span class="skill-key">Q</span>
   <span class="skill-icon"><svg><use href="#${hero.ult.icon}"></use></svg></span>
   <span class="skill-name">${hero.ult.name}</span>
-  <span class="ult-label">0/${hero.ultCost}</span>
+  <span class="ult-label">0/${ultCost}</span>
   <span class="ult-charge"><i></i></span>
 </div>`;
 
@@ -6949,6 +7542,7 @@
   function buildTouchControls(r) {
     if (!IS_TOUCH || !el.touchControls) return;
     const hero = r.hero;
+    const ultCost = ultCostFor(hero, r.sim.player.skillLevels[2]);
     el.touchControls.querySelectorAll(".tskill, .tult").forEach((node) => node.remove());
 
     const skillButtons = hero.skills
@@ -6965,7 +7559,7 @@
 <button class="tbtn tult" type="button" data-touch-ult="1" style="--skill-color:${hero.color}" aria-label="${hero.ult.name}">
   <span class="tbtn-icon"><svg><use href="#${hero.ult.icon}"></use></svg></span>
   <span class="tbtn-name">${hero.ult.name}</span>
-  <span class="tbtn-charge">0/${hero.ultCost}</span>
+  <span class="tbtn-charge">0/${ultCost}</span>
   <span class="tcharge-bar"><i></i></span>
 </button>`;
     el.touchControls.insertAdjacentHTML("beforeend", skillButtons);
@@ -7005,12 +7599,13 @@
 
     const ult = touchRefs.ultBtn;
     if (ult) {
-      const charge = clamp(p.ultCharge / hero.ultCost, 0, 1);
-      const charged = p.ultCharge >= hero.ultCost;
+      const ultCost = ultCostFor(hero, p.skillLevels[2]);
+      const charge = clamp(p.ultCharge / ultCost, 0, 1);
+      const charged = p.ultCharge >= ultCost;
       ult.classList.toggle("charged", charged);
       ult.style.setProperty("--charge", `${charge * 100}%`);
       const label = ult.querySelector(".tbtn-charge");
-      if (label) label.textContent = charged ? "就绪" : `${Math.floor(p.ultCharge)}/${hero.ultCost}`;
+      if (label) label.textContent = charged ? "就绪" : `${Math.floor(p.ultCharge)}/${ultCost}`;
     }
 
     for (const [id, btn] of touchRefs.itemBtns) {
@@ -7146,7 +7741,7 @@
     if (r.phase === "prep") phase = "整备阶段";
     else if (r.phase === "dying") phase = "信号中断";
     else if (r.phase === "dead") phase = "行动终止";
-    else if (r.clearStarted) phase = `区域肃清 ${Math.max(0, Math.ceil(r.clearTimer))} 秒`;
+    else if (r.clearStarted) phase = "区域肃清";
     el.hudPhase.textContent = phase;
 
     const alive = sim.enemies.reduce((n, e) => n + (e.dead ? 0 : 1), 0);
@@ -7187,11 +7782,12 @@
     }
 
     if (hudRefs.ultCard) {
-      const charge = clamp(p.ultCharge / hero.ultCost, 0, 1);
-      const charged = p.ultCharge >= hero.ultCost;
+      const ultCost = ultCostFor(hero, p.skillLevels[2]);
+      const charge = clamp(p.ultCharge / ultCost, 0, 1);
+      const charged = p.ultCharge >= ultCost;
       hudRefs.ultCard.classList.toggle("charged", charged);
       if (hudRefs.ultBar) hudRefs.ultBar.style.width = `${charge * 100}%`;
-      if (hudRefs.ultLabel) hudRefs.ultLabel.textContent = charged ? "READY" : `${Math.floor(p.ultCharge)}/${hero.ultCost}`;
+      if (hudRefs.ultLabel) hudRefs.ultLabel.textContent = charged ? "READY" : `${Math.floor(p.ultCharge)}/${ultCost}`;
     }
 
     el.lowHpOverlay.classList.toggle("active", p.hp > 0 && hpRatio <= 0.3 && r.phase === "combat");
@@ -7373,14 +7969,13 @@
       ? `<span class="item-count-badge">MAX</span>`
       : `<span class="price xp"><i>XP</i>${cost}</span>`;
     const detail = def.detail ? def.detail(level) : "";
-    const cooldown = isUlt ? "" : ` · 冷却 ${skillCooldown(hero, index, level).toFixed(1)} 秒`;
     return `
 <button class="shop-item${maxed ? " maxed" : ""}" style="--accent:${isUlt ? "#f4a63a" : hero.color}" data-buy="skill:${index}" ${can ? "" : "disabled"}>
   <div class="shop-item-top">
     <span class="shop-icon"><svg><use href="#${def.icon}"></use></svg></span>
     <div class="shop-item-info">
       <div class="shop-item-name"><strong>${def.name}</strong><em>${isUlt ? "ULTIMATE" : `LV.${level}`}</em></div>
-      <div class="shop-item-desc">${def.desc}<br>${detail}${cooldown}</div>
+      <div class="shop-item-desc">${def.desc}<br>${detail}</div>
     </div>
   </div>
   <div class="shop-stats"><span class="level-pips">${pips}</span><span>${isUlt ? "终极技能" : "战术技能"}</span></div>
@@ -7537,20 +8132,26 @@
         return false;
       }
       r.xp -= cost;
-      if (index < 2 && p.skillCooldowns[index] > 0 && !(index === 1 && p.droneTimer > 0)) {
-        const cooldownReduction =
-          skillCooldown(r.hero, index, level) - skillCooldown(r.hero, index, level + 1);
-        p.skillCooldowns[index] = Math.max(0, p.skillCooldowns[index] - cooldownReduction);
-      }
       p.skillLevels[index] = level + 1;
       const name = index === 2 ? r.hero.ult.name : r.hero.skills[index].name;
       showToast(`${name} 提升至等级 ${level + 1}`, "success");
       addFeed(`强化技能 <b>${name}</b> · LV.${level + 1}`);
+      if (index === 2) {
+        const newCost = ultCostFor(r.hero, p.skillLevels[2]);
+        if (p.ultCharge > newCost) p.ultCharge = newCost;
+        if (p.ultCharge >= newCost && !p.ultFullAnnounced) {
+          p.ultFullAnnounced = true;
+          showToast(`终极技能充能完毕 · 击杀需求降至 ${newCost}`, "gold");
+          addFeed(`终极技能需求降至 <b>${newCost}</b> 击杀 · 充能完毕`, false);
+          Sound.ready();
+        }
+      }
       ok = true;
     }
 
     if (ok) {
-      Sound.buy();
+      if (kind === "skill") Sound.upgrade();
+      else Sound.buy();
       renderShop();
       updateShopMeta();
       updateHud(true);
@@ -7581,7 +8182,7 @@
   </div>
   <p>${h.intro}</p>
   <div class="codex-skills">${skills}</div>
-  <div class="codex-meta"><span>生命 <b>${h.hp}</b></span><span>护甲 <b>${h.armor}</b></span><span>移速 <b>${h.speed}</b></span><span>终极需求 <b>${h.ultCost} 击杀</b></span></div>
+  <div class="codex-meta"><span>生命 <b>${h.hp}</b></span><span>护甲 <b>${h.armor}</b></span><span>移速 <b>${h.speed}</b></span><span>终极需求 <b>${h.ultCost} → ${ultCostFor(h, 5)} 击杀</b></span><span>每级递减 <b>-${h.ultReduce || 0}</b></span></div>
 </div>`;
       }).join("");
     } else if (App.codexTab === "weapons") {
@@ -7649,6 +8250,7 @@
   function syncSettingsUI() {
     el.volumeRange.value = String(settings.volume);
     el.volumeValue.textContent = `${settings.volume}%`;
+    el.musicToggle.checked = !!settings.music;
     el.shakeToggle.checked = !!settings.shake;
     el.damageToggle.checked = !!settings.damage;
     el.particleToggle.checked = !!settings.particles;
@@ -7813,10 +8415,23 @@
   }
 
   function handleWheel(e) {
-    if (run && run.phase === "combat" && !run.paused && !App.modal && App.view === "run") {
-      e.preventDefault();
-      switchWeapon(e.deltaY > 0 ? 1 : -1);
-    }
+    if (e.ctrlKey) return;
+    if (!(run && run.phase === "combat" && !run.paused && !App.modal && App.view === "run")) return;
+    let dy = e.deltaY;
+    if (e.deltaMode === 1) dy *= 32;
+    else if (e.deltaMode === 2) dy *= window.innerHeight || 800;
+    e.preventDefault();
+    if (!dy) return;
+    const now = performance.now();
+    if (now - wheelState.lastTime > 220) wheelState.accum = 0;
+    wheelState.lastTime = now;
+    wheelState.accum += dy;
+    if (now - wheelState.lastSwitch < 110) return;
+    if (Math.abs(wheelState.accum) < 24) return;
+    const dir = wheelState.accum > 0 ? 1 : -1;
+    wheelState.accum = 0;
+    wheelState.lastSwitch = now;
+    switchWeapon(dir);
   }
 
   function bindEvents() {
@@ -7964,6 +8579,11 @@
       Sound.setVolume(settings.volume);
       saveSettings();
     });
+    el.musicToggle.addEventListener("change", () => {
+      settings.music = el.musicToggle.checked;
+      Sound.setMusicEnabled(settings.music);
+      saveSettings();
+    });
     el.shakeToggle.addEventListener("change", () => {
       settings.shake = el.shakeToggle.checked;
       saveSettings();
@@ -7991,6 +8611,7 @@
         App.view = "menu";
         el.heroScreen.classList.add("hidden");
         el.menuScreen.classList.remove("hidden");
+        Sound.setMusic("menu");
       });
     });
     el.deployBtn.addEventListener("click", startDeployment);
@@ -8058,6 +8679,7 @@
     buildHeroCards();
     selectHero(App.selectedHero);
     syncSettingsUI();
+    Sound.setMusic("menu");
     updateMenuBest();
     if (IS_TOUCH) document.body.classList.add("touch-mode");
     bindEvents();

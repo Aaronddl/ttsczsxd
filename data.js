@@ -149,6 +149,30 @@
         { id: "blastcore", name: "核心引爆", icon: "i-blastcore", kind: "blastcore", cd: 45, cdStep: 1.5, desc: "向鼠标位置投掷湮灭核心，落地 1 秒后引爆，对附近每个敌人造成大量伤害。", detail: () => "落地 1 秒后引爆 · 伤害 400 · 冷却 45 秒" }
       ],
       ult: { name: "湮灭爆发", icon: "i-annihilate", kind: "annihilate", desc: "获得专属武器「湮灭特种步枪」：7 发子弹，命中后聚拢周围敌人并引发爆炸；若已持有则瞬间补满 7 发。", detail: () => "湮灭特种步枪 · 7 发 · 射速 1 发/秒 · 命中 75 + 聚拢 + 爆炸 200" }
+    },
+    {
+      id: "ember",
+      index: "07",
+      name: "余烬",
+      en: "EMBER",
+      codename: "焦土老兵",
+      role: "燃烧突击",
+      color: "#ff7a3d",
+      rgb: "255, 122, 61",
+      intro: "从焦土战场归来的老兵。防毒面具遮住面容，腰间别着一枚烟雾弹和一枚燃烧弹，用烈火与毒气将整片区域化为禁区。",
+      hp: 125,
+      armor: 50,
+      speed: 222,
+      damageReduction: 0,
+      reloadMult: 0.92,
+      ultCost: 50,
+      ultReduce: 4,
+      stats: { firepower: 88, mobility: 66, defense: 72 },
+      skills: [
+        { id: "emberfire", name: "焚决", icon: "i-emberfire", kind: "emberfire", cd: 38, cdStep: 1, desc: "向鼠标所在位置投掷特制燃烧弹，落地爆炸后形成一大片持续 10 秒的燃烧区域，并点燃范围内的敌人。", detail: () => "燃烧区域 10 秒 · 每秒 5 伤害 · 燃烧 15 秒 · 每秒 2 伤害 · 冷却 37 秒" },
+        { id: "gasmire", name: "灰瘴", icon: "i-gasmire", kind: "gasmire", cd: 38, cdStep: 1, desc: "向鼠标所在位置投掷特制毒气弹，落地爆炸后形成一大片持续 12 秒的毒气，持续伤害范围内的敌人。", detail: () => "毒气 12 秒 · 每秒 5 伤害 · 冷却 38 秒" }
+      ],
+      ult: { name: "烈火焚身", icon: "i-inferno", kind: "hellfire", desc: "获得专属武器「地狱之火」榴弹发射器：仅 1 发，榴弹飞至鼠标位置爆炸并迸射弹片；若已持有则瞬间补满 1 发。耗尽后自行销毁，不占用武器栏位。", detail: () => "地狱之火 榴弹发射器 · 1 发 · 爆炸 200 · 弹片 40" }
     }
   ];
 
@@ -371,6 +395,31 @@
       accent: "#d8a0ff",
       desc: "湮灭爆发的专属武器。命中后聚拢周围敌人并引发二次爆炸，7 发耗尽后自行销毁，不占用武器栏位。",
       stats: { 伤害: 75, 射速: "1/s", 弹匣: 7, 精度: "极高" }
+    },
+    hellfire: {
+      id: "hellfire",
+      name: "地狱之火",
+      fullName: "地狱之火 榴弹发射器",
+      icon: "i-hellfire",
+      price: 0,
+      damage: 200,
+      fireRate: 0.85,
+      mag: 1,
+      reserve: 0,
+      reload: 0,
+      spread: 0,
+      pellets: 1,
+      bulletSpeed: 1300,
+      range: 1000,
+      pierce: 0,
+      knock: 0,
+      auto: true,
+      gunLength: 36,
+      recoil: 0.05,
+      shake: 4.5,
+      accent: "#ff7a3d",
+      desc: "烈火焚身的专属武器。榴弹飞至鼠标位置后爆炸，对爆炸范围内的每个敌人造成 200 伤害，并向四周迸射造成 40 伤害的弹片；仅 1 发，耗尽后自行销毁，不占用武器栏位。",
+      stats: { 伤害: 200, 弹匣: 1, 爆炸: "范围 180", 弹片: "40" }
     }
   };
 

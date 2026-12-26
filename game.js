@@ -172,13 +172,31 @@
   let H = 1;
   let DPR = 1;
   let VIEW_SCALE = 1;
+  const VIEW_ZOOM = 1.6;
   let sandPattern = null;
   let damageFlashTimer = 0;
 
   const BLACK_SHIELD_R = 70;
 
   const ANNIH_GUN_ID = "annihgun";
+  const HELLFIRE_GUN_ID = "hellfire";
+  const isUltWeaponId = (id) => id === ANNIH_GUN_ID || id === HELLFIRE_GUN_ID;
   const AWP_ID = "awp";
+  const EMBER_FIRE_R = 140;
+  const EMBER_FIRE_LIFE = 10;
+  const EMBER_FIRE_DPS = 5;
+  const EMBER_BURN_LIFE = 15;
+  const EMBER_BURN_DPS = 2;
+  const EMBER_GAS_R = 140;
+  const EMBER_GAS_LIFE = 12;
+  const EMBER_GAS_DPS = 5;
+  const EMBER_TOXIC_LIFE = 7;
+  const EMBER_TOXIC_DPS = 20;
+  const HELLFIRE_BLAST_R = 180;
+  const HELLFIRE_BLAST_DAMAGE = 200;
+  const HELLFIRE_SHRAPNEL_COUNT = 20;
+  const HELLFIRE_SHRAPNEL_DAMAGE = 40;
+  const HELLFIRE_SHRAPNEL_ARM = 78;
   const GRAV_CORE_LIFE = 5;
   const GRAV_CORE_PULL_R = 265;
   const GRAV_CORE_DAMAGE = 25;
@@ -754,6 +772,13 @@
           noise(0.44, 210, 0.085, "lowpass", 0.05);
           noise(0.16, 3200, 0.03, "highpass", 0.06);
           break;
+        case "hellfire":
+          noise(0.22, 640 * vary, 0.3, "lowpass", 0, 180, 0.8);
+          tone(96 * vary, 0.3, "sawtooth", 0.2, 0, 34);
+          tone(62, 0.32, "sine", 0.16, 0, 26);
+          noise(0.12, 1900, 0.06, "bandpass", 0.01);
+          noise(0.42, 260, 0.08, "lowpass", 0.06);
+          break;
         default:
           noise(0.075, 1900 * vary, 0.2, "bandpass", 0, 680, 0.8);
           tone(152 * vary, 0.075, "square", 0.12, 0, 60);
@@ -1042,6 +1067,16 @@
             noise(0.25, 1300, 0.03, "bandpass", 0.02);
             tone(660, 0.18, "square", 0.016, 0.16, 880);
             break;
+          case "emberfire":
+            noise(0.3, 620, 0.055, "bandpass", 0, 1900);
+            tone(210, 0.22, "triangle", 0.028, 0, 620);
+            noise(0.34, 2400, 0.018, "highpass", 0.08);
+            break;
+          case "gasmire":
+            noise(0.32, 480, 0.045, "lowpass", 0, 900);
+            tone(160, 0.26, "sine", 0.03, 0, 280);
+            tone(92, 0.34, "triangle", 0.026, 0.04, 220);
+            break;
           case "throw":
             noise(0.22, 600, 0.04, "bandpass", 0, 1700);
             tone(300, 0.12, "triangle", 0.014, 0, 520);
@@ -1092,12 +1127,14 @@
           tone(1400, 0.12, "square", 0.03, 0.33, 700);
           noise(0.72, 1500, 0.055, "bandpass", 0.35);
           tone(220, 0.62, "sawtooth", 0.04, 0.35, 180);
-        } else if (kind === "annihilate") {
-          tone(98, 0.82, "sawtooth", 0.06, 0, 70);
-          tone(147, 0.82, "sawtooth", 0.045, 0, 98);
-          tone(196, 0.72, "triangle", 0.04, 0.05, 130);
-          noise(0.6, 700, 0.045, "bandpass", 0.1);
-          tone(700, 0.52, "sine", 0.03, 0.35, 180);
+        } else if (kind === "hellfire") {
+          tone(72, 0.9, "sawtooth", 0.065, 0, 42);
+          tone(108, 0.82, "sawtooth", 0.05, 0, 64);
+          tone(164, 0.7, "triangle", 0.042, 0.06, 120);
+          noise(0.72, 420, 0.06, "lowpass", 0.08);
+          noise(0.5, 1500, 0.04, "bandpass", 0.3);
+          tone(520, 0.5, "sine", 0.03, 0.38, 160);
+          tone(780, 0.36, "triangle", 0.026, 0.5, 240);
         } else {
           tone(110, 0.5, "sawtooth", 0.055, 0, 320);
           tone(440, 0.6, "sine", 0.045, 0.08, 1000);
@@ -1153,7 +1190,7 @@
     W = window.innerWidth;
     H = window.innerHeight;
     DPR = computeRenderScale();
-    VIEW_SCALE = IS_TOUCH ? clamp(Math.min(W, H) / 640, 0.58, 1) : clamp(Math.min(W, H) / 1080, 0.5, 2);
+    VIEW_SCALE = (IS_TOUCH ? clamp(Math.min(W, H) / 640, 0.58, 1) : clamp(Math.min(W, H) / 1080, 0.5, 2)) * VIEW_ZOOM;
     canvas.width = Math.max(1, Math.floor(W * DPR));
     canvas.height = Math.max(1, Math.floor(H * DPR));
     canvas.style.width = `${W}px`;
@@ -1361,6 +1398,7 @@
       bullets: [],
       eBullets: [],
       projectiles: [],
+      shrapnels: [],
       waves: [],
       pickups: [],
       particles: [],
@@ -1515,6 +1553,7 @@
     r.sim.enemies = [];
     r.sim.eBullets = [];
     r.sim.projectiles = [];
+    r.sim.shrapnels = [];
     r.sim.waves = [];
     r.sim.zones = [];
     r.sim.decoys = [];
@@ -1584,6 +1623,7 @@
     r.clearTimer = 0;
     r.sim.phase = "prep";
     r.sim.projectiles = [];
+    r.sim.shrapnels = [];
     r.sim.eBullets = [];
     r.sim.waves = [];
     r.sim.zones = [];
@@ -1621,7 +1661,7 @@
     cancelScope(p);
     for (const id of Object.keys(p.weaponStates)) {
       const w = WEAPONS[id];
-      if (!w || id === ANNIH_GUN_ID) continue;
+      if (!w || isUltWeaponId(id)) continue;
       p.weaponStates[id].ammo = w.mag;
       p.weaponStates[id].reserve = w.reserve;
     }
@@ -1683,7 +1723,7 @@
       inventory: { ...run.inventory },
       owned: run.owned.slice(),
       armorUpgrades: run.armorUpgrades,
-      weapon: p.weaponId === ANNIH_GUN_ID ? p.prevWeaponId || "pistol" : p.weaponId,
+      weapon: isUltWeaponId(p.weaponId) ? p.prevWeaponId || "pistol" : p.weaponId,
       hp: Math.round(p.hp),
       armor: Math.round(p.armor),
       skillLevels: p.skillLevels.slice(),
@@ -1822,6 +1862,7 @@
     disposeUltWeapon(run.sim, true);
     run.sim.cores = [];
     run.sim.annihBlasts = [];
+    run.sim.shrapnels = [];
     run.phase = "dying";
     run.deathTimer = 1.15;
     mouse.down = false;
@@ -2476,7 +2517,7 @@
   function startReload(sim) {
     const p = sim.player;
     if (p.reloadTimer > 0 || p.stormTimer > 0 || p.repairing || p.laserTimer > 0) return;
-    if (p.weaponId === ANNIH_GUN_ID) return;
+    if (isUltWeaponId(p.weaponId)) return;
     const w = WEAPONS[p.weaponId];
     const ws = p.weaponStates[p.weaponId];
     if (!ws || ws.ammo >= w.mag || ws.reserve <= 0) return;
@@ -2499,12 +2540,19 @@
 
   function disposeUltWeapon(sim, silent) {
     const p = sim.player;
-    if (!p.weaponStates[ANNIH_GUN_ID]) return;
-    delete p.weaponStates[ANNIH_GUN_ID];
+    const removed = [];
+    for (const id of [ANNIH_GUN_ID, HELLFIRE_GUN_ID]) {
+      if (p.weaponStates[id]) {
+        delete p.weaponStates[id];
+        removed.push(id);
+      }
+    }
+    if (!removed.length) return;
+    const activeRemoved = removed.find((id) => id === p.weaponId) || null;
     const fallback = p.prevWeaponId && WEAPON_ORDER.includes(p.prevWeaponId) && p.weaponStates[p.prevWeaponId]
       ? p.prevWeaponId
       : WEAPON_ORDER.find((id) => p.weaponStates[id]) || "pistol";
-    if (p.weaponId === ANNIH_GUN_ID) {
+    if (activeRemoved) {
       p.weaponId = fallback;
       p.reloadTimer = 0;
       p.fireCooldown = 0.25;
@@ -2512,7 +2560,8 @@
     }
     p.prevWeaponId = "";
     if (!silent) {
-      addRing(sim, p.x, p.y, "rgba(197, 107, 255, 0.6)", 52, 0.42, 2);
+      const hellfire = (activeRemoved || removed[0]) === HELLFIRE_GUN_ID;
+      addRing(sim, p.x, p.y, hellfire ? "rgba(255, 122, 61, 0.65)" : "rgba(197, 107, 255, 0.6)", 52, 0.42, 2);
       for (let i = 0; i < 20; i++) {
         const a = rand(0, TAU);
         addParticle(sim, {
@@ -2522,11 +2571,11 @@
           vy: Math.sin(a) * rand(40, 160),
           life: rand(0.25, 0.6),
           size: rand(1, 3.4),
-          color: "rgba(214, 160, 255, 0.8)",
+          color: hellfire ? "rgba(255, 176, 104, 0.85)" : "rgba(214, 160, 255, 0.8)",
           type: "spark"
         });
       }
-      addFeed("<b>湮灭特种步枪</b> 弹药耗尽 · 已自行销毁");
+      addFeed(hellfire ? "<b>地狱之火</b> 弹药耗尽 · 已自行销毁" : "<b>湮灭特种步枪</b> 弹药耗尽 · 已自行销毁");
       Sound.empty();
     }
     if (run && run.sim === sim) {
@@ -2549,7 +2598,7 @@
     if (awp && p.scopeState === 1) return;
 
     if (!storm && ws.ammo <= 0) {
-      if (annih) {
+      if (isUltWeaponId(w.id)) {
         disposeUltWeapon(sim, true);
         return;
       }
@@ -2561,6 +2610,47 @@
     p.fireCooldown = (awp ? w.boltTime : w.fireRate) * (storm ? 0.46 : 1);
     if (awp) p.boltTimer = p.fireCooldown;
     if (!storm) ws.ammo--;
+
+    if (w.id === HELLFIRE_GUN_ID) {
+      const aim = getAimPoint(sim);
+      const muzzleX = p.x + Math.cos(p.angle) * (w.gunLength + 4);
+      const muzzleY = p.y + Math.sin(p.angle) * (w.gunLength + 4);
+      const dist = Math.hypot(aim.x - muzzleX, aim.y - muzzleY);
+      sim.projectiles.push({
+        type: "hellfire",
+        sx: muzzleX,
+        sy: muzzleY,
+        x: muzzleX,
+        y: muzzleY,
+        tx: aim.x,
+        ty: aim.y,
+        t: 0,
+        duration: clamp(dist / 1300, 0.22, 0.95),
+        spin: rand(-5, 5),
+        arc: 34
+      });
+      addMuzzleFlash(sim, muzzleX, muzzleY, p.angle, 1.5);
+      for (let i = 0; i < 10; i++) {
+        const a = p.angle + rand(-0.4, 0.4);
+        addParticle(sim, {
+          x: muzzleX,
+          y: muzzleY,
+          vx: Math.cos(a) * rand(60, 200),
+          vy: Math.sin(a) * rand(60, 200),
+          life: rand(0.12, 0.34),
+          size: rand(1.5, 4),
+          color: i % 3 === 0 ? "rgba(255, 226, 176, 0.9)" : "rgba(255, 140, 62, 0.8)",
+          type: i % 2 === 0 ? "smoke" : "spark",
+          drag: 0.86
+        });
+      }
+      p.bloom = Math.min(0.065, p.bloom + (w.recoil || 0.01) * 0.42);
+      addShake(sim, w.shake || 3);
+      sim.stats.shots += 1;
+      Sound.shoot(w.id);
+      if (ws.ammo <= 0) disposeUltWeapon(sim, false);
+      return;
+    }
 
     const hero = sim.hero;
     const focus = p.focusTimer > 0;
@@ -2665,7 +2755,7 @@
   function switchWeapon(dir) {
     if (!run || run.phase !== "combat" || run.paused) return;
     const p = run.sim.player;
-    if (p.weaponId === ANNIH_GUN_ID) return;
+    if (isUltWeaponId(p.weaponId)) return;
     const owned = WEAPON_ORDER.filter((id) => p.weaponStates[id]);
     if (owned.length <= 1) return;
     let idx = owned.indexOf(p.weaponId);
@@ -2990,6 +3080,43 @@
         ? "<b>核心引爆</b> · 湮灭核心已投出 · 1 秒后引爆"
         : "<b>核心引力</b> · 湮灭核心已投出 · 持续 5 秒");
       Sound.skill(kind);
+    } else if (kind === "emberfire" || kind === "gasmire") {
+      const isGas = kind === "gasmire";
+      let dx = aimPoint.x - p.x;
+      let dy = aimPoint.y - p.y;
+      const d = Math.hypot(dx, dy) || 1;
+      const dist = clamp(d, 90, 480);
+      sim.projectiles.push({
+        type: kind,
+        sx: p.x,
+        sy: p.y,
+        x: p.x,
+        y: p.y,
+        tx: p.x + (dx / d) * dist,
+        ty: p.y + (dy / d) * dist,
+        t: 0,
+        duration: 0.46,
+        spin: isGas ? -2.2 : 2.2,
+        arc: 78
+      });
+      addRing(sim, p.x, p.y, isGas ? "rgba(148, 214, 96, 0.6)" : "rgba(255, 140, 62, 0.65)", 34, 0.3, 2);
+      for (let i = 0; i < 14; i++) {
+        const a = p.angle + rand(-0.6, 0.6);
+        addParticle(sim, {
+          x: p.x + Math.cos(p.angle) * 14,
+          y: p.y + Math.sin(p.angle) * 14,
+          vx: Math.cos(a) * rand(60, 180),
+          vy: Math.sin(a) * rand(60, 180),
+          life: rand(0.16, 0.4),
+          size: rand(1.2, 3.2),
+          color: isGas ? "rgba(190, 232, 140, 0.85)" : "rgba(255, 178, 96, 0.85)",
+          type: isGas ? "smoke" : "spark"
+        });
+      }
+      addFeed(isGas
+        ? "<b>灰瘴</b> · 特制毒气弹已投出"
+        : "<b>焚决</b> · 特制燃烧弹已投出");
+      Sound.skill(kind);
     }
     updateHud(true);
   }
@@ -3143,6 +3270,46 @@
           size: rand(1, 4),
           color: i % 4 === 0 ? "rgba(250, 232, 255, 0.9)" : "rgba(200, 130, 255, 0.8)",
           type: "spark"
+        });
+      }
+    } else if (kind === "hellfire") {
+      const existing = p.weaponStates[HELLFIRE_GUN_ID];
+      if (existing) {
+        existing.ammo = WEAPONS[HELLFIRE_GUN_ID].mag;
+        if (p.weaponId !== HELLFIRE_GUN_ID) {
+          p.prevWeaponId = p.weaponId;
+          p.weaponId = HELLFIRE_GUN_ID;
+          p.bloom = 0;
+          refreshWeaponSlots();
+        }
+        p.reloadTimer = 0;
+        p.fireCooldown = Math.min(p.fireCooldown, 0.15);
+        addFeed("<b>地狱之火</b> 弹药已补满 · 1 发");
+      } else {
+        if (p.weaponId !== HELLFIRE_GUN_ID) p.prevWeaponId = p.weaponId;
+        p.weaponStates[HELLFIRE_GUN_ID] = { ammo: WEAPONS[HELLFIRE_GUN_ID].mag, reserve: 0 };
+        p.weaponId = HELLFIRE_GUN_ID;
+        p.reloadTimer = 0;
+        p.fireCooldown = 0;
+        p.bloom = 0;
+        addFeed("<b>烈火焚身</b> · 获得 地狱之火 榴弹发射器 · 1 发");
+        refreshWeaponSlots();
+      }
+      addScreenFlash(sim, "rgba(255, 122, 61, 0.26)", 0.5);
+      addRing(sim, p.x, p.y, "rgba(255, 186, 108, 0.85)", 115, 0.75, 4);
+      addRing(sim, p.x, p.y, "rgba(255, 110, 48, 0.5)", 60, 0.5, 2);
+      for (let i = 0; i < 68; i++) {
+        const a = rand(0, TAU);
+        const rr = rand(10, 62);
+        addParticle(sim, {
+          x: p.x + Math.cos(a) * rr,
+          y: p.y + Math.sin(a) * rr,
+          vx: Math.cos(a) * rand(-60, 60),
+          vy: Math.sin(a) * rand(-60, 60) - rand(30, 130),
+          life: rand(0.3, 0.95),
+          size: rand(1, 4.2),
+          color: i % 4 === 0 ? "rgba(255, 240, 205, 0.95)" : i % 4 === 1 ? "rgba(255, 122, 61, 0.85)" : "rgba(255, 80, 40, 0.8)",
+          type: i % 3 === 0 ? "smoke" : i % 3 === 1 ? "fire" : "spark"
         });
       }
     }
@@ -3314,6 +3481,136 @@
         });
       }
       Sound.skill("throw");
+    } else if (type === "emberfire") {
+      sim.zones.push({
+        type: "emberfire",
+        x,
+        y,
+        r: EMBER_FIRE_R,
+        life: EMBER_FIRE_LIFE,
+        maxLife: EMBER_FIRE_LIFE,
+        dps: EMBER_FIRE_DPS,
+        tick: 0,
+        phase: rand(0, TAU)
+      });
+      sim.groundMarks.push({
+        x,
+        y,
+        r: EMBER_FIRE_R * 0.62,
+        color: "rgba(58, 30, 14, 0.28)",
+        age: 0,
+        life: 24
+      });
+      addRing(sim, x, y, "rgba(255, 128, 52, 0.8)", EMBER_FIRE_R, 0.55, 4);
+      addRing(sim, x, y, "rgba(255, 216, 150, 0.55)", EMBER_FIRE_R * 0.55, 0.35, 2);
+      for (let i = 0; i < 34; i++) {
+        const a = rand(0, TAU);
+        addParticle(sim, {
+          x: x + Math.cos(a) * rand(4, 34),
+          y: y + Math.sin(a) * rand(4, 34),
+          vx: Math.cos(a) * rand(50, 230),
+          vy: Math.sin(a) * rand(50, 230) - rand(10, 50),
+          life: rand(0.3, 0.9),
+          size: rand(1.6, 5.4),
+          color: i % 4 === 0 ? "rgba(255, 232, 172, 0.85)" : "rgba(255, 126, 50, 0.72)",
+          type: i % 3 === 0 ? "smoke" : "fire",
+          drag: 0.9
+        });
+      }
+      addScreenFlash(sim, "rgba(255, 128, 52, 0.1)", 0.16);
+      addFeed("<b>焚决</b> · 燃烧区域已形成 · 10 秒");
+      Sound.explosion(false);
+    } else if (type === "gasmire") {
+      sim.zones.push({
+        type: "gas",
+        x,
+        y,
+        r: EMBER_GAS_R,
+        life: EMBER_GAS_LIFE,
+        maxLife: EMBER_GAS_LIFE,
+        dps: EMBER_GAS_DPS,
+        tick: 0,
+        phase: rand(0, TAU)
+      });
+      addRing(sim, x, y, "rgba(160, 214, 96, 0.75)", EMBER_GAS_R, 0.6, 4);
+      addRing(sim, x, y, "rgba(226, 240, 168, 0.5)", EMBER_GAS_R * 0.6, 0.4, 2);
+      for (let i = 0; i < 34; i++) {
+        const a = rand(0, TAU);
+        addParticle(sim, {
+          x: x + Math.cos(a) * rand(4, 46),
+          y: y + Math.sin(a) * rand(4, 46),
+          vx: Math.cos(a) * rand(30, 140),
+          vy: Math.sin(a) * rand(30, 140) - rand(6, 30),
+          life: rand(0.45, 1.25),
+          size: rand(3, 8),
+          color: i % 4 === 0 ? "rgba(222, 236, 150, 0.45)" : "rgba(128, 174, 78, 0.5)",
+          type: "smoke",
+          drag: 0.9,
+          grow: 6
+        });
+      }
+      addFeed("<b>灰瘴</b> · 毒气区域已形成 · 12 秒");
+      Sound.explosion(false);
+    } else if (type === "hellfire") {
+      for (const e of sim.enemies) {
+        if (e.dead) continue;
+        if (Math.hypot(e.x - x, e.y - y) <= HELLFIRE_BLAST_R + e.r) {
+          damageEnemy(sim, e, HELLFIRE_BLAST_DAMAGE, {
+            color: "#ffd08a",
+            noUltCharge: true,
+            knock: 30,
+            knockAngle: Math.atan2(e.y - y, e.x - x)
+          });
+        }
+      }
+      const baseAngle = rand(0, TAU);
+      for (let i = 0; i < HELLFIRE_SHRAPNEL_COUNT; i++) {
+        const a = baseAngle + (i / HELLFIRE_SHRAPNEL_COUNT) * TAU + rand(-0.12, 0.12);
+        const spd = rand(460, 680);
+        const life = rand(0.5, 0.82);
+        sim.shrapnels.push({
+          x,
+          y,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd,
+          life,
+          maxLife: life,
+          travel: 0,
+          angle: a,
+          dead: false,
+          hitIds: []
+        });
+      }
+      sim.groundMarks.push({
+        x,
+        y,
+        r: HELLFIRE_BLAST_R * 0.5,
+        color: "rgba(44, 24, 12, 0.4)",
+        age: 0,
+        life: 26
+      });
+      addRing(sim, x, y, "rgba(255, 170, 82, 0.9)", HELLFIRE_BLAST_R, 0.65, 5);
+      addRing(sim, x, y, "rgba(255, 236, 194, 0.72)", HELLFIRE_BLAST_R * 0.62, 0.42, 3);
+      addRing(sim, x, y, "rgba(255, 96, 40, 0.5)", HELLFIRE_BLAST_R * 1.22, 0.8, 2);
+      for (let i = 0; i < 70; i++) {
+        const a = rand(0, TAU);
+        const spd = rand(50, 430);
+        addParticle(sim, {
+          x: x + Math.cos(a) * rand(0, 24),
+          y: y + Math.sin(a) * rand(0, 24),
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd,
+          life: rand(0.25, 1.05),
+          size: rand(1.6, 7),
+          color: i % 5 === 0 ? "rgba(255, 244, 212, 0.9)" : i % 5 === 1 ? "rgba(255, 122, 61, 0.8)" : "rgba(198, 104, 52, 0.72)",
+          type: i % 3 === 0 ? "smoke" : i % 3 === 1 ? "fire" : "spark",
+          drag: 0.9
+        });
+      }
+      addScreenFlash(sim, "rgba(255, 150, 70, 0.24)", 0.26);
+      addShake(sim, 16);
+      addFeed("<b>地狱之火</b> · 榴弹引爆");
+      Sound.explosion(true);
     }
     addShake(sim, 3);
     updateHud(true);
@@ -3774,8 +4071,8 @@
         e.burnTimer -= dt;
         e.burnTick -= dt;
         if (e.burnTick <= 0) {
-          e.burnTick = 0.26;
-          damageEnemy(sim, e, e.burnDps * 0.26, { silent: true, noText: true });
+          e.burnTick = 0.5;
+          damageEnemy(sim, e, e.burnDps * 0.5, { silent: true, noText: true });
           if (settings.particles && Math.random() < 0.7) {
             addParticle(sim, {
               x: e.x + rand(-e.r * 0.5, e.r * 0.5),
@@ -4036,9 +4333,10 @@
       const t = Math.min(1, proj.t);
       proj.x = lerp(proj.sx, proj.tx, t);
       proj.y = lerp(proj.sy, proj.ty, t);
-      proj.height = Math.sin(t * Math.PI) * 88;
+      proj.height = Math.sin(t * Math.PI) * (proj.arc || 88);
       const isCoreProj = proj.type === "gravcore" || proj.type === "blastcore";
-      if (settings.particles && (proj.type === "molotov" || isCoreProj)) {
+      const isEmberProj = proj.type === "emberfire" || proj.type === "gasmire";
+      if (settings.particles && (proj.type === "molotov" || isCoreProj || isEmberProj || proj.type === "hellfire")) {
         addParticle(sim, {
           x: proj.x + rand(-3, 3),
           y: proj.y + rand(-3, 3) - proj.height,
@@ -4046,18 +4344,70 @@
           vy: rand(-12, 4),
           life: rand(0.18, 0.4),
           size: rand(1.2, 3),
-          color: isCoreProj
-            ? proj.type === "blastcore"
-              ? "rgba(255, 145, 232, 0.75)"
-              : "rgba(196, 140, 255, 0.75)"
-            : "rgba(255, 140, 55, 0.7)",
-          type: isCoreProj ? "spark" : "fire"
+          color: proj.type === "hellfire"
+            ? "rgba(255, 158, 76, 0.75)"
+            : proj.type === "emberfire"
+              ? "rgba(255, 140, 55, 0.7)"
+              : proj.type === "gasmire"
+                ? "rgba(168, 204, 112, 0.6)"
+                : isCoreProj
+                  ? proj.type === "blastcore"
+                    ? "rgba(255, 145, 232, 0.75)"
+                    : "rgba(196, 140, 255, 0.75)"
+                  : "rgba(255, 140, 55, 0.7)",
+          type: isCoreProj ? "spark" : proj.type === "gasmire" ? "smoke" : "fire"
         });
       }
       if (t >= 1) {
         landProjectile(sim, proj);
         sim.projectiles.splice(i, 1);
       }
+    }
+  }
+
+  function updateShrapnels(sim, dt) {
+    for (let i = sim.shrapnels.length - 1; i >= 0; i--) {
+      const s = sim.shrapnels[i];
+      s.life -= dt;
+      s.travel += Math.hypot(s.vx, s.vy) * dt;
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      const drag = Math.pow(0.985, dt * 60);
+      s.vx *= drag;
+      s.vy *= drag;
+      s.angle = Math.atan2(s.vy, s.vx);
+      let hit = false;
+      if (s.travel >= HELLFIRE_SHRAPNEL_ARM) {
+        for (const e of sim.enemies) {
+          if (e.dead || s.hitIds.includes(e.id)) continue;
+          if (Math.hypot(e.x - s.x, e.y - s.y) <= e.r + 5) {
+            s.hitIds.push(e.id);
+            damageEnemy(sim, e, HELLFIRE_SHRAPNEL_DAMAGE, {
+              color: "#ffcf7a",
+              noUltCharge: true,
+              knock: 8,
+              knockAngle: s.angle
+            });
+            for (let k = 0; k < 5; k++) {
+              const a = s.angle + Math.PI + rand(-0.9, 0.9);
+              addParticle(sim, {
+                x: s.x,
+                y: s.y,
+                vx: Math.cos(a) * rand(60, 200),
+                vy: Math.sin(a) * rand(60, 200),
+                life: rand(0.12, 0.32),
+                size: rand(1, 2.8),
+                color: "rgba(255, 214, 140, 0.9)",
+                type: "spark"
+              });
+            }
+            Sound.hit();
+            hit = true;
+            break;
+          }
+        }
+      }
+      if (hit || s.life <= 0) sim.shrapnels.splice(i, 1);
     }
   }
 
@@ -4126,8 +4476,146 @@
             type: "fire"
           });
         }
+      } else if (z.type === "emberfire") {
+        if (z.tick <= 0) {
+          z.tick = 0.2;
+          for (const e of sim.enemies) {
+            if (e.dead) continue;
+            if (Math.hypot(e.x - z.x, e.y - z.y) <= z.r + e.r * 0.7) {
+              damageEnemy(sim, e, z.dps * 0.2, { silent: true, noText: true });
+              e.burnTimer = Math.max(e.burnTimer, EMBER_BURN_LIFE);
+              e.burnDps = Math.max(e.burnDps, EMBER_BURN_DPS);
+              e.burnTick = Math.min(e.burnTick, 0.12);
+            }
+          }
+        }
+        if (settings.particles && Math.random() < 0.7) {
+          const a = rand(0, TAU);
+          const rr = rand(10, z.r);
+          addParticle(sim, {
+            x: z.x + Math.cos(a) * rr,
+            y: z.y + Math.sin(a) * rr,
+            vx: rand(-12, 12),
+            vy: rand(-90, -30),
+            life: rand(0.3, 0.85),
+            size: rand(2, 6.5),
+            color: Math.random() > 0.4 ? "rgba(255, 132, 48, 0.68)" : "rgba(255, 206, 120, 0.52)",
+            type: "fire"
+          });
+        }
+      } else if (z.type === "gas") {
+        if (z.tick <= 0) {
+          z.tick = 0.2;
+          for (const e of sim.enemies) {
+            if (e.dead) continue;
+            if (Math.hypot(e.x - z.x, e.y - z.y) <= z.r + e.r * 0.7) {
+              damageEnemy(sim, e, z.dps * 0.2, { silent: true, noText: true, color: "#c8f09a" });
+            }
+          }
+        }
+        if (settings.particles && Math.random() < 0.55) {
+          const a = rand(0, TAU);
+          const rr = rand(10, z.r);
+          addParticle(sim, {
+            x: z.x + Math.cos(a) * rr,
+            y: z.y + Math.sin(a) * rr,
+            vx: rand(-18, 18),
+            vy: rand(-36, -6),
+            life: rand(0.7, 1.5),
+            size: rand(3, 8),
+            color: Math.random() > 0.5 ? "rgba(166, 204, 102, 0.34)" : "rgba(96, 132, 62, 0.38)",
+            type: "smoke",
+            drag: 0.96,
+            grow: 8
+          });
+        }
+      } else if (z.type === "toxic") {
+        if (z.tick <= 0) {
+          z.tick = 0.2;
+          for (const e of sim.enemies) {
+            if (e.dead) continue;
+            if (Math.hypot(e.x - z.x, e.y - z.y) <= z.r + e.r * 0.7) {
+              damageEnemy(sim, e, z.dps * 0.2, { silent: true, noText: true, color: "#c8ff8a" });
+            }
+          }
+        }
+        if (settings.particles && Math.random() < 0.7) {
+          const a = rand(0, TAU);
+          const rr = rand(10, z.r);
+          addParticle(sim, {
+            x: z.x + Math.cos(a) * rr,
+            y: z.y + Math.sin(a) * rr,
+            vx: rand(-26, 26),
+            vy: rand(-48, -10),
+            life: rand(0.7, 1.5),
+            size: rand(4, 10),
+            color: Math.random() > 0.5 ? "rgba(150, 214, 96, 0.42)" : "rgba(118, 84, 152, 0.4)",
+            type: "smoke",
+            drag: 0.95,
+            grow: 10
+          });
+        }
       }
       if (z.life <= 0) sim.zones.splice(i, 1);
+    }
+    mergeEmberZones(sim);
+  }
+
+  function mergeEmberZones(sim) {
+    let changed = true;
+    while (changed) {
+      changed = false;
+      outer:
+      for (let i = 0; i < sim.zones.length; i++) {
+        const f = sim.zones[i];
+        if (f.type !== "emberfire") continue;
+        for (let j = 0; j < sim.zones.length; j++) {
+          if (j === i) continue;
+          const g = sim.zones[j];
+          if (g.type !== "gas") continue;
+          if (Math.hypot(f.x - g.x, f.y - g.y) >= f.r + g.r) continue;
+          const mx = (f.x * g.r + g.x * f.r) / (f.r + g.r);
+          const my = (f.y * g.r + g.y * f.r) / (f.r + g.r);
+          const radius = Math.max(f.r, g.r);
+          sim.zones.splice(Math.max(i, j), 1);
+          sim.zones.splice(Math.min(i, j), 1);
+          sim.zones.push({
+            type: "toxic",
+            x: mx,
+            y: my,
+            r: radius,
+            life: EMBER_TOXIC_LIFE,
+            maxLife: EMBER_TOXIC_LIFE,
+            dps: EMBER_TOXIC_DPS,
+            tick: 0,
+            phase: rand(0, TAU)
+          });
+          addRing(sim, mx, my, "rgba(190, 238, 122, 0.85)", radius, 0.7, 4);
+          addRing(sim, mx, my, "rgba(160, 96, 196, 0.55)", radius * 0.6, 0.5, 2);
+          for (let k = 0; k < 46; k++) {
+            const a = rand(0, TAU);
+            const rr = rand(10, radius * 0.8);
+            addParticle(sim, {
+              x: mx + Math.cos(a) * rr,
+              y: my + Math.sin(a) * rr,
+              vx: Math.cos(a) * rand(20, 120),
+              vy: Math.sin(a) * rand(20, 120) - rand(10, 50),
+              life: rand(0.6, 1.5),
+              size: rand(4, 10),
+              color: k % 2 === 0 ? "rgba(164, 224, 108, 0.58)" : "rgba(136, 92, 170, 0.52)",
+              type: "smoke",
+              drag: 0.94,
+              grow: 10
+            });
+          }
+          addScreenFlash(sim, "rgba(150, 210, 110, 0.14)", 0.24);
+          addShake(sim, 6);
+          addFeed("<b>剧毒烟雾</b> 形成 · 每秒 20 伤害 · 7 秒");
+          Sound.skill("gasmire");
+          changed = true;
+          break outer;
+        }
+      }
     }
   }
 
@@ -4573,6 +5061,7 @@
     updatePlayerTimers(sim, dt);
     updatePlayer(sim, dt);
     updateProjectiles(sim, dt);
+    updateShrapnels(sim, dt);
     updateCores(sim, dt);
     updateShockwaves(sim, dt);
     updateZones(sim, dt);
@@ -4713,6 +5202,17 @@
       skin: "#c3aede",
       boot: "#191329",
       pack: "#33274f"
+    },
+    ember: {
+      coat: "#6a5c3e",
+      coatDark: "#352e20",
+      sleeve: "#51452f",
+      trim: "#ff7a3d",
+      trimDark: "#a84a22",
+      head: "#2e2b22",
+      skin: "#8f8b78",
+      boot: "#211d16",
+      pack: "#45402e"
     }
   };
 
@@ -4930,46 +5430,212 @@
   function drawZones(sim) {
     const perf = !!settings.performance;
     for (const z of sim.zones) {
-      if (z.type !== "fire") continue;
       const lifeRatio = clamp(z.life / z.maxLife, 0, 1);
-      const flicker = 0.88 + Math.sin(sim.time * 12 + z.phase) * 0.12;
-      if (perf) {
-        ctx.fillStyle = `rgba(240, 120, 40, ${0.2 * lifeRatio * flicker})`;
+      if (z.type === "fire") {
+        const flicker = 0.88 + Math.sin(sim.time * 12 + z.phase) * 0.12;
+        if (perf) {
+          ctx.fillStyle = `rgba(240, 120, 40, ${0.2 * lifeRatio * flicker})`;
+          ctx.beginPath();
+          ctx.arc(z.x, z.y, z.r, 0, TAU);
+          ctx.fill();
+          ctx.strokeStyle = `rgba(255, 146, 58, ${0.22 * lifeRatio})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(z.x, z.y, z.r * 0.86, 0, TAU);
+          ctx.stroke();
+          continue;
+        }
+        const grad = ctx.createRadialGradient(z.x, z.y, 4, z.x, z.y, z.r);
+        grad.addColorStop(0, `rgba(255, 185, 71, ${0.42 * lifeRatio * flicker})`);
+        grad.addColorStop(0.55, `rgba(245, 108, 36, ${0.28 * lifeRatio})`);
+        grad.addColorStop(0.86, `rgba(116, 42, 18, ${0.15 * lifeRatio})`);
+        grad.addColorStop(1, "rgba(70, 30, 12, 0)");
+        ctx.fillStyle = grad;
         ctx.beginPath();
         ctx.arc(z.x, z.y, z.r, 0, TAU);
         ctx.fill();
+
         ctx.strokeStyle = `rgba(255, 146, 58, ${0.22 * lifeRatio})`;
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(z.x, z.y, z.r * 0.86, 0, TAU);
+        ctx.arc(z.x, z.y, z.r * (0.72 + Math.sin(sim.time * 3 + z.phase) * 0.04), 0, TAU);
+        ctx.stroke();
+
+        for (let i = 0; i < 4; i++) {
+          const a = sim.time * (1.1 + i * 0.32) + z.phase + i * 1.8;
+          const rr = z.r * (0.34 + i * 0.13);
+          const fx = z.x + Math.cos(a) * rr;
+          const fy = z.y + Math.sin(a) * rr;
+          ctx.fillStyle = `rgba(255, 174, 74, ${0.28 * lifeRatio * flicker})`;
+          ctx.beginPath();
+          ctx.ellipse(fx, fy, 14 + Math.sin(sim.time * 7 + i) * 4, 7, a, 0, TAU);
+          ctx.fill();
+        }
+        continue;
+      }
+
+      if (z.type === "emberfire") {
+        const flicker = 0.88 + Math.sin(sim.time * 13 + z.phase) * 0.12;
+        if (perf) {
+          ctx.fillStyle = `rgba(255, 118, 40, ${0.24 * lifeRatio * flicker})`;
+          ctx.beginPath();
+          ctx.arc(z.x, z.y, z.r, 0, TAU);
+          ctx.fill();
+          ctx.strokeStyle = `rgba(255, 160, 70, ${0.3 * lifeRatio})`;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(z.x, z.y, z.r * 0.86, 0, TAU);
+          ctx.stroke();
+          continue;
+        }
+        const grad = ctx.createRadialGradient(z.x, z.y, 6, z.x, z.y, z.r);
+        grad.addColorStop(0, `rgba(255, 224, 150, ${0.5 * lifeRatio * flicker})`);
+        grad.addColorStop(0.42, `rgba(255, 128, 44, ${0.36 * lifeRatio})`);
+        grad.addColorStop(0.78, `rgba(196, 58, 22, ${0.24 * lifeRatio})`);
+        grad.addColorStop(1, "rgba(96, 30, 12, 0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, z.r, 0, TAU);
+        ctx.fill();
+
+        ctx.strokeStyle = `rgba(255, 178, 84, ${0.38 * lifeRatio})`;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, z.r * (0.86 + Math.sin(sim.time * 4 + z.phase) * 0.025), 0, TAU);
+        ctx.stroke();
+        ctx.strokeStyle = `rgba(255, 92, 38, ${0.24 * lifeRatio})`;
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, z.r * 0.96, 0, TAU);
+        ctx.stroke();
+
+        for (let i = 0; i < 7; i++) {
+          const a = sim.time * (1.3 + i * 0.27) + z.phase + i * 1.37;
+          const rr = z.r * (0.22 + (i % 4) * 0.18);
+          const fx = z.x + Math.cos(a) * rr;
+          const fy = z.y + Math.sin(a) * rr;
+          const flick = 0.75 + Math.sin(sim.time * 9 + i * 2.1) * 0.25;
+          ctx.fillStyle = `rgba(255, ${150 + (i % 3) * 24}, 62, ${0.36 * lifeRatio * flick})`;
+          ctx.beginPath();
+          ctx.ellipse(fx, fy, 16 + Math.sin(sim.time * 8 + i) * 4, 8 + (i % 3) * 2, a, 0, TAU);
+          ctx.fill();
+        }
+        for (let i = 0; i < 5; i++) {
+          const a = sim.time * (2.2 + i * 0.4) + z.phase + i * 1.9;
+          const rr = z.r * (0.3 + (i % 3) * 0.2);
+          ctx.fillStyle = `rgba(255, 230, 170, ${0.55 * lifeRatio})`;
+          ctx.beginPath();
+          ctx.arc(z.x + Math.cos(a) * rr, z.y + Math.sin(a * 1.1) * rr, 2 + (i % 2), 0, TAU);
+          ctx.fill();
+        }
+        continue;
+      }
+
+      if (z.type === "gas") {
+        const pulse = 0.86 + Math.sin(sim.time * 3.2 + z.phase) * 0.12;
+        if (perf) {
+          ctx.fillStyle = `rgba(128, 176, 78, ${0.22 * lifeRatio * pulse})`;
+          ctx.beginPath();
+          ctx.arc(z.x, z.y, z.r, 0, TAU);
+          ctx.fill();
+          ctx.strokeStyle = `rgba(186, 224, 120, ${0.28 * lifeRatio})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(z.x, z.y, z.r * 0.85, 0, TAU);
+          ctx.stroke();
+          continue;
+        }
+        const grad = ctx.createRadialGradient(z.x, z.y, 10, z.x, z.y, z.r);
+        grad.addColorStop(0, `rgba(206, 232, 142, ${0.34 * lifeRatio * pulse})`);
+        grad.addColorStop(0.55, `rgba(138, 182, 84, ${0.3 * lifeRatio})`);
+        grad.addColorStop(0.88, `rgba(72, 100, 48, ${0.2 * lifeRatio})`);
+        grad.addColorStop(1, "rgba(42, 62, 28, 0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, z.r, 0, TAU);
+        ctx.fill();
+
+        for (let i = 0; i < 6; i++) {
+          const a = sim.time * (0.5 + i * 0.13) + z.phase + i * 1.6;
+          const rr = z.r * (0.16 + (i % 3) * 0.24);
+          const cx = z.x + Math.cos(a) * rr;
+          const cy = z.y + Math.sin(a * 1.3) * rr;
+          const s = 20 + (i % 3) * 8 + Math.sin(sim.time * 1.7 + i) * 5;
+          const blob = ctx.createRadialGradient(cx, cy, 2, cx, cy, s);
+          blob.addColorStop(0, `rgba(198, 228, 134, ${0.2 * lifeRatio})`);
+          blob.addColorStop(1, "rgba(120, 160, 74, 0)");
+          ctx.fillStyle = blob;
+          ctx.beginPath();
+          ctx.arc(cx, cy, s, 0, TAU);
+          ctx.fill();
+        }
+        ctx.strokeStyle = `rgba(206, 236, 146, ${0.32 * lifeRatio})`;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([10, 8]);
+        ctx.lineDashOffset = -sim.time * 22;
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, z.r * 0.88, 0, TAU);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.strokeStyle = `rgba(160, 214, 96, ${0.22 * lifeRatio * pulse})`;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, z.r * (0.55 + Math.sin(sim.time * 2.1 + z.phase) * 0.05), 0, TAU);
         ctx.stroke();
         continue;
       }
-      const grad = ctx.createRadialGradient(z.x, z.y, 4, z.x, z.y, z.r);
-      grad.addColorStop(0, `rgba(255, 185, 71, ${0.42 * lifeRatio * flicker})`);
-      grad.addColorStop(0.55, `rgba(245, 108, 36, ${0.28 * lifeRatio})`);
-      grad.addColorStop(0.86, `rgba(116, 42, 18, ${0.15 * lifeRatio})`);
-      grad.addColorStop(1, "rgba(70, 30, 12, 0)");
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(z.x, z.y, z.r, 0, TAU);
-      ctx.fill();
 
-      ctx.strokeStyle = `rgba(255, 146, 58, ${0.22 * lifeRatio})`;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(z.x, z.y, z.r * (0.72 + Math.sin(sim.time * 3 + z.phase) * 0.04), 0, TAU);
-      ctx.stroke();
-
-      for (let i = 0; i < 4; i++) {
-        const a = sim.time * (1.1 + i * 0.32) + z.phase + i * 1.8;
-        const rr = z.r * (0.34 + i * 0.13);
-        const fx = z.x + Math.cos(a) * rr;
-        const fy = z.y + Math.sin(a) * rr;
-        ctx.fillStyle = `rgba(255, 174, 74, ${0.28 * lifeRatio * flicker})`;
+      if (z.type === "toxic") {
+        const pulse = 0.82 + Math.sin(sim.time * 5 + z.phase) * 0.18;
+        if (perf) {
+          ctx.fillStyle = `rgba(150, 196, 90, ${0.3 * lifeRatio})`;
+          ctx.beginPath();
+          ctx.arc(z.x, z.y, z.r, 0, TAU);
+          ctx.fill();
+          ctx.strokeStyle = `rgba(206, 160, 236, ${0.36 * lifeRatio})`;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(z.x, z.y, z.r * 0.84, 0, TAU);
+          ctx.stroke();
+          continue;
+        }
+        const grad = ctx.createRadialGradient(z.x, z.y, 8, z.x, z.y, z.r);
+        grad.addColorStop(0, `rgba(214, 250, 150, ${0.42 * lifeRatio * pulse})`);
+        grad.addColorStop(0.45, `rgba(142, 196, 88, ${0.38 * lifeRatio})`);
+        grad.addColorStop(0.8, `rgba(112, 68, 142, ${0.3 * lifeRatio})`);
+        grad.addColorStop(1, "rgba(58, 30, 78, 0)");
+        ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.ellipse(fx, fy, 14 + Math.sin(sim.time * 7 + i) * 4, 7, a, 0, TAU);
+        ctx.arc(z.x, z.y, z.r, 0, TAU);
         ctx.fill();
+
+        for (let i = 0; i < 9; i++) {
+          const a = sim.time * (0.9 + (i % 3) * 0.35) + z.phase + i * 1.27;
+          const rr = z.r * (0.12 + (i % 4) * 0.2);
+          const cx = z.x + Math.cos(a) * rr;
+          const cy = z.y + Math.sin(a * 1.2) * rr;
+          const s = 22 + (i % 4) * 7 + Math.sin(sim.time * 2.4 + i) * 6;
+          const blob = ctx.createRadialGradient(cx, cy, 2, cx, cy, s);
+          blob.addColorStop(0, i % 2 === 0 ? `rgba(190, 238, 120, ${0.34 * lifeRatio})` : `rgba(164, 112, 204, ${0.32 * lifeRatio})`);
+          blob.addColorStop(1, "rgba(90, 60, 110, 0)");
+          ctx.fillStyle = blob;
+          ctx.beginPath();
+          ctx.arc(cx, cy, s, 0, TAU);
+          ctx.fill();
+        }
+        ctx.strokeStyle = `rgba(214, 244, 150, ${0.46 * lifeRatio * pulse})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, z.r * (0.88 + Math.sin(sim.time * 4 + z.phase) * 0.03), 0, TAU);
+        ctx.stroke();
+        ctx.strokeStyle = `rgba(196, 130, 236, ${0.4 * lifeRatio})`;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([14, 9]);
+        ctx.lineDashOffset = sim.time * 34;
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, z.r * 0.7, 0, TAU);
+        ctx.stroke();
+        ctx.setLineDash([]);
       }
     }
   }
@@ -5480,6 +6146,35 @@
       g.arc(12.5, 0, 2.1, 0, TAU);
       g.arc(26, 0, 1.3, 0, TAU);
       g.fill();
+    } else if (weaponId === HELLFIRE_GUN_ID) {
+      g.fillStyle = "#2c261d";
+      roundRectPath(g, 6, -4.2, L - 6, 8.4, 2.2);
+      g.fill();
+      g.fillStyle = "#413626";
+      roundRectPath(g, 15, -7, 16, 4.4, 1.4);
+      g.fill();
+      g.fillStyle = "#ffb266";
+      g.fillRect(18, -5.9, 5, 1.8);
+      g.fillStyle = "#1b1813";
+      roundRectPath(g, 20, 3.4, 5.5, 8.6, 1.4);
+      g.fill();
+      g.fillStyle = "#4c3f2c";
+      g.beginPath();
+      g.arc(25, 0, 5.4, 0, TAU);
+      g.fill();
+      g.fillStyle = "#ff7a3d";
+      g.beginPath();
+      g.arc(25, 0, 2.2, 0, TAU);
+      g.fill();
+      g.fillStyle = "#191b16";
+      roundRectPath(g, L - 6, -3, 8, 6, 1.4);
+      g.fill();
+      g.fillStyle = accent;
+      g.fillRect(8, -0.9, L - 16, 1.7);
+      g.fillStyle = "#ffe0b0";
+      g.beginPath();
+      g.arc(10.5, 0, 1.8, 0, TAU);
+      g.fill();
     }
   }
 
@@ -5673,13 +6368,33 @@
       }
     }
 
+    if (p.weaponStates[HELLFIRE_GUN_ID]) {
+      const pulse = 0.72 + Math.sin(sim.time * 5.4) * 0.2;
+      const glow = g.createRadialGradient(ox, oy, 6, ox, oy, 40);
+      glow.addColorStop(0, "rgba(255, 132, 58, 0.24)");
+      glow.addColorStop(0.65, "rgba(255, 110, 44, 0.09)");
+      glow.addColorStop(1, "rgba(255, 110, 44, 0)");
+      g.fillStyle = glow;
+      g.beginPath();
+      g.arc(ox, oy, 40, 0, TAU);
+      g.fill();
+      g.strokeStyle = `rgba(255, 186, 116, ${0.55 * pulse})`;
+      g.lineWidth = 1.4;
+      for (let i = 0; i < 2; i++) {
+        const a = sim.time * 2.4 + i * Math.PI;
+        g.beginPath();
+        g.arc(ox, oy, 33, a, a + 2.0);
+        g.stroke();
+      }
+    }
+
     g.translate(ox, oy);
     const rollProgress = dashing ? 1 - p.rollTimer / 0.22 : 0;
     g.rotate(p.angle + (dashing ? rollProgress * TAU : 0));
     g.globalAlpha = flicker;
 
     const stride = p.moving ? Math.sin(p.walkTime) * 2.6 : 0;
-    const look2 = sim.hero.id === "bastion" ? 1.12 : sim.hero.id === "frost" ? 0.94 : sim.hero.id === "darkiron" ? 1.06 : sim.hero.id === "e13" ? 1.04 : sim.hero.id === "annihilate" ? 1.02 : 1;
+    const look2 = sim.hero.id === "bastion" ? 1.12 : sim.hero.id === "frost" ? 0.94 : sim.hero.id === "darkiron" ? 1.06 : sim.hero.id === "e13" ? 1.04 : sim.hero.id === "annihilate" ? 1.02 : sim.hero.id === "ember" ? 1.03 : 1;
 
     g.fillStyle = look.coatDark;
     if (sim.hero.id === "raider") {
@@ -5724,6 +6439,23 @@
       g.lineTo(-17, -12);
       g.lineTo(-11, -4);
       g.lineTo(-6, -1);
+      g.closePath();
+      g.fill();
+    } else if (sim.hero.id === "ember") {
+      g.beginPath();
+      g.moveTo(-5, -9);
+      g.lineTo(-23, -13);
+      g.lineTo(-15, -2);
+      g.lineTo(-25, 7);
+      g.lineTo(-8, 9);
+      g.closePath();
+      g.fill();
+      g.fillStyle = hexA(look.trim, 0.45);
+      g.beginPath();
+      g.moveTo(-6, -8);
+      g.lineTo(-18, -11);
+      g.lineTo(-12, -3);
+      g.lineTo(-7, 0);
       g.closePath();
       g.fill();
     }
@@ -5804,6 +6536,35 @@
       drawAnnihCore(g, 9.4, -11 + Math.sin(p.walkTime * 0.9) * 0.6, 0.52, sim.time, "grav");
     }
 
+    if (sim.hero.id === "ember") {
+      g.save();
+      g.translate(-5.2, -10.6);
+      g.rotate(-0.35);
+      g.fillStyle = "#5c6b52";
+      roundRectPath(g, -2.4, -4.6, 4.8, 9.2, 1.8);
+      g.fill();
+      g.fillStyle = "#c9d6b4";
+      g.fillRect(-2.4, -1.2, 4.8, 2.2);
+      g.fillStyle = "#262b22";
+      g.fillRect(-1.8, -6.2, 3.6, 2);
+      g.restore();
+      g.save();
+      g.translate(-5.2, 10.6);
+      g.rotate(0.35);
+      g.fillStyle = "#b84a22";
+      roundRectPath(g, -2.4, -4.6, 4.8, 9.2, 1.8);
+      g.fill();
+      g.fillStyle = "#ffb45e";
+      g.fillRect(-2.4, -1.2, 4.8, 2.2);
+      g.fillStyle = "#2e241c";
+      g.fillRect(-1.8, -6.2, 3.6, 2);
+      g.fillStyle = "rgba(255, 196, 100, 0.9)";
+      g.beginPath();
+      g.arc(0, -6.8, 1.3, 0, TAU);
+      g.fill();
+      g.restore();
+    }
+
     drawWeaponShape(g, p.weaponId, w.gunLength, w.accent);
 
     g.fillStyle = look.head;
@@ -5845,6 +6606,42 @@
       g.fill();
       g.fillStyle = "#edd9ff";
       g.fillRect(10.2, -4.4, 1.5, 8.8);
+      g.globalAlpha = flicker * 0.7;
+      g.strokeStyle = look.trim;
+      g.lineWidth = 0.8;
+      g.beginPath();
+      g.arc(4, 0, 9.6, -1.7, 1.7);
+      g.stroke();
+    } else if (sim.hero.id === "ember") {
+      g.fillStyle = "#3d3a2e";
+      roundRectPath(g, 7.2, -5.4, 4.8, 10.8, 2.2);
+      g.fill();
+      g.fillStyle = "#23241c";
+      roundRectPath(g, 7.6, -4.8, 1.8, 9.6, 0.9);
+      g.fill();
+      g.fillStyle = "#ffb24a";
+      g.beginPath();
+      g.arc(10.2, -2.6, 1.7, 0, TAU);
+      g.fill();
+      g.beginPath();
+      g.arc(10.2, 2.6, 1.7, 0, TAU);
+      g.fill();
+      g.fillStyle = "#fff0cc";
+      g.beginPath();
+      g.arc(10.6, -3.0, 0.6, 0, TAU);
+      g.fill();
+      g.beginPath();
+      g.arc(10.6, 2.2, 0.6, 0, TAU);
+      g.fill();
+      g.fillStyle = "#22231c";
+      roundRectPath(g, 6.2, -7.6, 4.2, 2.8, 1.2);
+      g.fill();
+      roundRectPath(g, 6.2, 4.8, 4.2, 2.8, 1.2);
+      g.fill();
+      g.fillStyle = look.trim;
+      g.beginPath();
+      g.arc(10.4, 0, 1.0, 0, TAU);
+      g.fill();
       g.globalAlpha = flicker * 0.7;
       g.strokeStyle = look.trim;
       g.lineWidth = 0.8;
@@ -6233,6 +7030,58 @@
         ctx.beginPath();
         ctx.arc(-1.2, -1.4, 2.1, 0, TAU);
         ctx.fill();
+      } else if (proj.type === "emberfire") {
+        ctx.fillStyle = "#b84a22";
+        roundRectPath(ctx, -4, -6.5, 8, 13, 3);
+        ctx.fill();
+        ctx.fillStyle = "#ffb45e";
+        ctx.fillRect(-4, -2.2, 8, 2.6);
+        ctx.fillStyle = "#2e2a22";
+        ctx.fillRect(-3.2, -8.6, 6.4, 2.8);
+        ctx.fillStyle = "rgba(255, 190, 84, 0.95)";
+        ctx.beginPath();
+        ctx.arc(0, -10.2, 2.6, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = "#ffe6b0";
+        ctx.beginPath();
+        ctx.arc(0, -10.2, 1.1, 0, TAU);
+        ctx.fill();
+      } else if (proj.type === "gasmire") {
+        ctx.fillStyle = "#5d7a3c";
+        roundRectPath(ctx, -4, -6.5, 8, 13, 3);
+        ctx.fill();
+        ctx.fillStyle = "#cfe39a";
+        ctx.fillRect(-4, -2.2, 8, 2.6);
+        ctx.fillStyle = "#262d1c";
+        ctx.fillRect(-3.2, -8.6, 6.4, 2.8);
+        ctx.strokeStyle = "rgba(214, 242, 154, 0.75)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(0, -8.4, 3.4, 0, TAU);
+        ctx.stroke();
+      } else if (proj.type === "hellfire") {
+        ctx.fillStyle = "#3a2c20";
+        ctx.beginPath();
+        ctx.arc(0, 0, 6, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = "#16130f";
+        ctx.beginPath();
+        ctx.arc(0, 0, 6, Math.PI, TAU);
+        ctx.fill();
+        ctx.fillStyle = "#ff7a3d";
+        ctx.fillRect(-6, -1.4, 12, 2.8);
+        ctx.fillStyle = "#ffd89a";
+        ctx.beginPath();
+        ctx.arc(-2.4, 1.2, 1.4, 0, TAU);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(255, 138, 62, 0.8)";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, 8.6 + Math.sin(sim.time * 22) * 1.2, 0, TAU);
+        ctx.stroke();
+        ctx.fillStyle = "#2a241c";
+        roundRectPath(ctx, -2.2, -9, 4.4, 3.4, 1.2);
+        ctx.fill();
       } else {
         ctx.fillStyle = "#4a4530";
         roundRectPath(ctx, -4.5, -4.5, 9, 9, 2);
@@ -6243,6 +7092,33 @@
         ctx.fill();
       }
       ctx.restore();
+    }
+  }
+
+  function drawShrapnels(sim) {
+    for (const s of sim.shrapnels) {
+      const alpha = clamp(s.life / s.maxLife + 0.35, 0, 1);
+      const speed = Math.hypot(s.vx, s.vy);
+      const tail = Math.min(16, speed * 0.022);
+      const ux = Math.cos(s.angle);
+      const uy = Math.sin(s.angle);
+      ctx.strokeStyle = `rgba(255, 176, 84, ${0.55 * alpha})`;
+      ctx.lineWidth = 4;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(s.x - ux * tail, s.y - uy * tail);
+      ctx.lineTo(s.x, s.y);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(255, 242, 210, ${0.95 * alpha})`;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(s.x - ux * tail * 0.7, s.y - uy * tail * 0.7);
+      ctx.lineTo(s.x, s.y);
+      ctx.stroke();
+      ctx.fillStyle = `rgba(255, 214, 140, ${0.9 * alpha})`;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 2.2, 0, TAU);
+      ctx.fill();
     }
   }
 
@@ -6716,6 +7592,7 @@
     drawDrone(sim);
     drawLaserBeam(sim);
     drawProjectiles(sim);
+    drawShrapnels(sim);
     drawShockwaves(sim);
     drawBullets(sim);
     drawParticles(sim);
@@ -7805,12 +8682,232 @@
 </svg>`;
   }
 
+  function emberPortrait() {
+    return `
+<svg viewBox="0 0 340 400" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+  <defs>
+    <radialGradient id="em-halo" cx="50%" cy="42%" r="62%">
+      <stop offset="0%" stop-color="#ff8a44" stop-opacity=".4"/>
+      <stop offset="52%" stop-color="#e04e1c" stop-opacity=".14"/>
+      <stop offset="100%" stop-color="#7a240c" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="em-coat" x1=".1" y1="0" x2=".9" y2="1">
+      <stop offset="0" stop-color="#7a6a48"/>
+      <stop offset=".5" stop-color="#4a402c"/>
+      <stop offset="1" stop-color="#211c12"/>
+    </linearGradient>
+    <linearGradient id="em-vest" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3b3424"/>
+      <stop offset="1" stop-color="#1a1610"/>
+    </linearGradient>
+    <linearGradient id="em-helmet" x1=".2" y1="0" x2=".8" y2="1">
+      <stop offset="0" stop-color="#8a7c58"/>
+      <stop offset=".5" stop-color="#584e36"/>
+      <stop offset="1" stop-color="#2a2518"/>
+    </linearGradient>
+    <linearGradient id="em-mask" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4b4a3f"/>
+      <stop offset=".5" stop-color="#2b2b23"/>
+      <stop offset="1" stop-color="#13140f"/>
+    </linearGradient>
+    <radialGradient id="em-lens" cx="38%" cy="34%" r="70%">
+      <stop offset="0" stop-color="#fff4d6"/>
+      <stop offset=".35" stop-color="#ffb254"/>
+      <stop offset=".78" stop-color="#e2621f"/>
+      <stop offset="1" stop-color="#5a1d08"/>
+    </radialGradient>
+    <linearGradient id="em-trim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffe3b8"/>
+      <stop offset=".45" stop-color="#ff8a3c"/>
+      <stop offset="1" stop-color="#b6461a"/>
+    </linearGradient>
+    <linearGradient id="em-flame" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#b63c12" stop-opacity=".2"/>
+      <stop offset=".45" stop-color="#ff7a2e" stop-opacity=".75"/>
+      <stop offset="1" stop-color="#ffd98a" stop-opacity=".95"/>
+    </linearGradient>
+    <linearGradient id="em-bottom" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a1c12" stop-opacity="0"/>
+      <stop offset="1" stop-color="#0c0806" stop-opacity=".88"/>
+    </linearGradient>
+  </defs>
+
+  <circle cx="170" cy="164" r="146" fill="url(#em-halo)"/>
+
+  <g opacity=".55">
+    <path d="M78 262 C56 226 70 188 96 164 C90 196 102 208 112 222 C100 200 108 170 130 150 C124 184 142 206 136 236 C150 218 158 196 154 170 C178 198 184 234 164 262Z" fill="#b64014" opacity=".5"/>
+    <path d="M236 268 C254 232 246 196 224 172 C228 202 216 214 208 230 C220 206 214 178 194 160 C198 192 182 214 188 240 C176 222 168 202 172 178 C150 204 146 240 164 268Z" fill="#d85a1e" opacity=".45"/>
+  </g>
+
+  <g fill="#8a7a66" opacity=".2">
+    <circle cx="58" cy="196" r="30"/>
+    <circle cx="92" cy="152" r="22"/>
+    <circle cx="282" cy="176" r="28"/>
+    <circle cx="248" cy="132" r="18"/>
+  </g>
+
+  <g fill="#ffb35c" opacity=".75">
+    <path d="M52 116 l4 6 -4 6 -4 -6z"/>
+    <path d="M292 138 l3.5 5.5 -3.5 5.5 -3.5 -5.5z"/>
+    <circle cx="284" cy="224" r="2.4"/>
+    <circle cx="44" cy="222" r="1.8"/>
+    <circle cx="306" cy="92" r="2"/>
+    <circle cx="86" cy="70" r="1.6"/>
+    <circle cx="246" cy="58" r="1.8"/>
+    <circle cx="128" cy="46" r="1.4"/>
+    <circle cx="314" cy="284" r="1.6"/>
+  </g>
+
+  <path d="M0 340 Q86 300 156 320 T340 304 L340 400 L0 400Z" fill="#140d08" opacity=".7"/>
+  <path d="M26 400 C54 350 104 346 152 358 C212 372 272 348 326 400Z" fill="url(#em-bottom)"/>
+  <ellipse cx="166" cy="390" rx="140" ry="22" fill="#050302" opacity=".6"/>
+
+  <path d="M96 262 C68 282 56 322 60 372 L96 376 C94 336 106 300 128 278Z" fill="#3c3323"/>
+  <path d="M74 320 L100 318 L98 348 L70 346Z" fill="#574a31" opacity=".85"/>
+  <path d="M68 356 L96 358 L94 378 L64 374Z" fill="#2a2418"/>
+
+  <path d="M244 262 C272 266 296 300 302 338 C304 356 292 368 274 366 L250 354 C270 346 282 334 280 320 C274 298 254 282 238 276Z" fill="#453b28"/>
+  <path d="M254 274 C272 282 286 300 290 322 C292 336 286 348 276 356 C280 338 276 318 264 300Z" fill="#7a6a48" opacity=".5"/>
+
+  <path d="M40 400 C44 322 70 270 112 250 L228 250 C270 270 296 322 300 400Z" fill="url(#em-coat)"/>
+  <path d="M110 250 C78 258 54 290 48 336 L78 350 C84 312 100 280 130 262Z" fill="#5a4d33" opacity=".85"/>
+  <path d="M230 250 C262 258 286 290 292 336 L262 350 C256 312 240 280 210 262Z" fill="#2e281b" opacity=".8"/>
+
+  <path d="M128 258 L212 258 L224 366 L116 366Z" fill="url(#em-vest)"/>
+  <path d="M128 258 L150 282 L190 282 L212 258 L218 272 L190 296 L170 306 L150 296 L122 272Z" fill="#574a31"/>
+  <path d="M146 282 L170 298 L194 282 L200 300 L170 320 L140 300Z" fill="url(#em-trim)" opacity=".9"/>
+  <path d="M170 298 l5 9 -5 9 -5 -9z" fill="#fff0d2"/>
+  <rect x="130" y="326" width="26" height="26" rx="4" fill="#4a402c"/>
+  <rect x="184" y="326" width="26" height="26" rx="4" fill="#4a402c"/>
+  <rect x="134" y="332" width="18" height="3" rx="1.5" fill="#b89a68" opacity=".7"/>
+  <rect x="188" y="332" width="18" height="3" rx="1.5" fill="#b89a68" opacity=".7"/>
+  <rect x="134" y="340" width="12" height="2.4" rx="1.2" fill="#8a7650" opacity=".7"/>
+  <rect x="188" y="340" width="12" height="2.4" rx="1.2" fill="#8a7650" opacity=".7"/>
+  <path d="M122 290 C112 316 112 348 122 374 L140 370 C132 344 134 316 144 294Z" fill="#2c2518" opacity=".7"/>
+
+  <path d="M100 360 L240 360 L244 382 L96 382Z" fill="#17130d"/>
+  <rect x="118" y="364" width="20" height="14" rx="3" fill="#3d3524"/>
+  <rect x="202" y="364" width="20" height="14" rx="3" fill="#3d3524"/>
+  <rect x="168" y="364" width="18" height="14" rx="2.5" fill="#b08a4e"/>
+  <rect x="172" y="368" width="10" height="6" rx="1.5" fill="#3a2e1c"/>
+
+  <g transform="translate(88 380) rotate(14)">
+    <rect x="-11" y="-28" width="22" height="50" rx="8" fill="#5c6b52"/>
+    <rect x="-11" y="-12" width="22" height="9" fill="#cddab6"/>
+    <rect x="-7" y="-35" width="14" height="9" rx="3" fill="#262b22"/>
+    <rect x="-5" y="-43" width="10" height="10" rx="4" fill="#8e9a82"/>
+    <rect x="-7" y="-25" width="4" height="42" rx="2" fill="#ffffff" opacity=".12"/>
+    <circle cx="6" cy="18" r="4" fill="#aab89c" opacity=".65"/>
+  </g>
+
+  <g transform="translate(256 382) rotate(-14)">
+    <rect x="-11" y="-28" width="22" height="50" rx="8" fill="#b84a22"/>
+    <rect x="-11" y="-12" width="22" height="9" fill="#ffb45e"/>
+    <rect x="-7" y="-35" width="14" height="9" rx="3" fill="#2e241c"/>
+    <rect x="-5" y="-43" width="10" height="10" rx="4" fill="#d9622c"/>
+    <rect x="-7" y="-25" width="4" height="42" rx="2" fill="#ffe2b8" opacity=".2"/>
+    <circle cx="0" cy="-44" r="5" fill="#ffcf7a" opacity=".9"/>
+    <path d="M0 -49 C4 -55 1 -59 4 -64 C-3 -60 -5 -55 0 -49Z" fill="#ffb254"/>
+    <path d="M0 -18 l5 9 -5 11 -5 -11z" fill="#ffdca0" opacity=".85"/>
+  </g>
+
+  <path d="M96 254 C82 258 72 270 68 288 L98 300 C102 282 112 268 128 260Z" fill="#6a5c3e"/>
+  <path d="M238 254 C252 258 262 270 266 288 L236 300 C232 282 222 268 206 260Z" fill="#6a5c3e"/>
+  <path d="M90 268 L106 262 L114 276 L102 288Z" fill="#ffb25e" opacity=".3"/>
+  <path d="M244 268 L228 262 L220 276 L232 288Z" fill="#ffb25e" opacity=".3"/>
+
+  <path d="M118 228 C140 246 200 246 222 228 L240 262 C206 284 134 284 100 262Z" fill="#5a4d33"/>
+  <path d="M130 240 C148 256 192 256 210 240 L216 256 C196 270 144 270 124 256Z" fill="#241e14"/>
+  <path d="M146 258 L170 274 L194 258 L198 266 L170 284 L142 266Z" fill="url(#em-trim)" opacity=".8"/>
+
+  <path d="M112 190 C104 128 132 86 170 86 C208 86 236 128 228 190 C206 206 134 206 112 190Z" fill="url(#em-helmet)"/>
+  <path d="M112 190 C104 132 126 94 156 88 C134 110 124 148 126 194Z" fill="#a3946a" opacity=".45"/>
+  <path d="M228 190 C234 138 212 96 184 88 C206 110 216 148 214 194Z" fill="#2c2618" opacity=".7"/>
+  <path d="M110 176 C138 164 204 164 232 176 L234 194 C204 182 138 182 108 194Z" fill="#2a2518"/>
+  <path d="M110 182 C138 170 204 170 232 182 L231 188 C202 176 140 176 110 190Z" fill="url(#em-trim)" opacity=".85"/>
+  <rect x="156" y="88" width="28" height="10" rx="4" fill="#3a3323"/>
+  <circle cx="142" cy="162" r="5" fill="#3a3323"/>
+  <circle cx="198" cy="162" r="5" fill="#3a3323"/>
+  <path d="M142 162 C142 196 150 214 170 220 C190 214 198 196 198 162 C186 174 154 174 142 162Z" fill="#1a1710" opacity=".75"/>
+
+  <path d="M136 184 C132 226 146 254 170 262 C194 254 208 226 204 184 C190 196 150 196 136 184Z" fill="url(#em-mask)"/>
+  <path d="M136 184 C132 226 146 254 170 262 C194 254 208 226 204 184Z" fill="none" stroke="#57533f" stroke-width="2" opacity=".6"/>
+
+  <g>
+    <circle cx="151" cy="208" r="18" fill="#141510"/>
+    <circle cx="151" cy="208" r="14.5" fill="url(#em-lens)"/>
+    <circle cx="151" cy="208" r="14.5" fill="none" stroke="#8a6a3c" stroke-width="2"/>
+    <path d="M142 202 C146 196 154 195 160 200 C156 198 148 199 144 205Z" fill="#fff7e4" opacity=".85"/>
+    <circle cx="156" cy="213" r="2.4" fill="#ffe9c0" opacity=".8"/>
+  </g>
+  <g>
+    <circle cx="189" cy="208" r="18" fill="#141510"/>
+    <circle cx="189" cy="208" r="14.5" fill="url(#em-lens)"/>
+    <circle cx="189" cy="208" r="14.5" fill="none" stroke="#8a6a3c" stroke-width="2"/>
+    <path d="M180 202 C184 196 192 195 198 200 C194 198 186 199 182 205Z" fill="#fff7e4" opacity=".85"/>
+    <circle cx="194" cy="213" r="2.4" fill="#ffe9c0" opacity=".8"/>
+  </g>
+  <path d="M162 196 L178 196 L176 216 L164 216Z" fill="#3a382d"/>
+  <path d="M140 186 C156 180 184 180 200 186 L200 192 C184 186 156 186 140 192Z" fill="#514c3a"/>
+
+  <ellipse cx="170" cy="238" rx="17" ry="13" fill="#1b1c16"/>
+  <ellipse cx="170" cy="236" rx="12" ry="8" fill="#3b3b30"/>
+  <circle cx="170" cy="236" r="4.2" fill="#10110d"/>
+  <g fill="#24251d">
+    <rect x="123" y="222" width="15" height="24" rx="6"/>
+    <rect x="202" y="222" width="15" height="24" rx="6"/>
+  </g>
+  <g fill="#ff9a4a" opacity=".8">
+    <rect x="126" y="226" width="9" height="3" rx="1.5"/>
+    <rect x="126" y="234" width="9" height="3" rx="1.5"/>
+    <rect x="205" y="226" width="9" height="3" rx="1.5"/>
+    <rect x="205" y="234" width="9" height="3" rx="1.5"/>
+  </g>
+  <g fill="none" stroke="#2b2c23" stroke-width="5" stroke-linecap="round" opacity=".85">
+    <path d="M214 244 C238 252 250 276 246 306"/>
+  </g>
+  <g fill="none" stroke="#4a4030" stroke-width="2.4" stroke-linecap="round" opacity=".7">
+    <path d="M214 244 C238 252 250 276 246 306"/>
+  </g>
+
+  <g transform="translate(140 300) rotate(-16)">
+    <rect x="-6" y="-12" width="132" height="24" rx="8" fill="#2a241a"/>
+    <rect x="24" y="-19" width="38" height="11" rx="4" fill="#4a3f2b"/>
+    <rect x="30" y="-16" width="12" height="5" rx="2" fill="#ffb266"/>
+    <rect x="62" y="-23" width="36" height="18" rx="7" fill="#3a3224"/>
+    <rect x="70" y="-19" width="20" height="7" rx="3" fill="#ff7a3d"/>
+    <circle cx="80" cy="6" r="12" fill="#3f3626"/>
+    <circle cx="80" cy="6" r="5.4" fill="#ff7a3d"/>
+    <circle cx="80" cy="6" r="2.2" fill="#ffe4b8"/>
+    <rect x="98" y="-9" width="26" height="18" rx="6" fill="#1a1711"/>
+    <rect x="-6" y="-5" width="30" height="10" rx="4" fill="#3a3224"/>
+    <rect x="8" y="-2.4" width="96" height="4.8" rx="2.4" fill="#ff8a3c" opacity=".85"/>
+    <circle cx="12" cy="0" r="4" fill="#ffdca0"/>
+  </g>
+
+  <g fill="url(#em-flame)" opacity=".8">
+    <path d="M72 360 C64 336 76 316 92 304 C88 322 96 330 102 342 C94 336 90 326 92 314 C80 326 78 344 86 362Z"/>
+    <path d="M262 364 C272 340 264 320 248 308 C252 326 244 334 238 344 C246 338 250 330 248 318 C260 330 262 348 254 366Z"/>
+  </g>
+
+  <g fill="#ffc472" opacity=".75">
+    <circle cx="112" cy="112" r="2"/>
+    <circle cx="228" cy="104" r="1.6"/>
+    <circle cx="62" cy="286" r="1.8"/>
+    <circle cx="294" cy="300" r="2"/>
+    <path d="M304 220 l4 6 -4 6 -4 -6z"/>
+    <path d="M36 170 l3.5 5 -3.5 5 -3.5 -5z"/>
+  </g>
+</svg>`;
+  }
+
   function heroPortraitSVG(h) {
     if (h.id === "bastion") return bastionPortrait();
     if (h.id === "frost") return frostPortrait();
     if (h.id === "darkiron") return darkironPortrait();
     if (h.id === "e13") return e13Portrait();
     if (h.id === "annihilate") return annihilatePortrait();
+    if (h.id === "ember") return emberPortrait();
     return raiderPortrait();
   }
 
@@ -8215,7 +9312,7 @@
     const owned = WEAPON_ORDER.filter((id) => p.weaponStates[id]);
     const index = owned.indexOf(p.weaponId) + 1;
     el.hudWeaponName.textContent = w.fullName;
-    el.hudWeaponIndex.textContent = p.weaponId === ANNIH_GUN_ID ? "专属" : `${index} / ${owned.length}`;
+    el.hudWeaponIndex.textContent = isUltWeaponId(p.weaponId) ? "专属" : `${index} / ${owned.length}`;
     el.hudAmmo.textContent = storm ? "∞" : String(ws.ammo);
     el.hudReserve.textContent = storm ? "∞" : String(ws.reserve);
 
@@ -8452,10 +9549,10 @@
       r.cash -= w.price;
       p.weaponStates[id] = { ammo: w.mag, reserve: w.reserve };
       if (!r.owned.includes(id)) r.owned.push(id);
-      if (p.weaponId === ANNIH_GUN_ID) {
+      if (isUltWeaponId(p.weaponId)) {
         refreshWeaponSlots();
         addFeed(`购买 <b>${w.fullName}</b> · 已存入军械库`);
-        showToast(`已购买 ${w.fullName}，湮灭特种步枪耗尽后可装备`, "success");
+        showToast(`已购买 ${w.fullName}，专属武器耗尽后可装备`, "success");
       } else {
         p.weaponId = id;
         p.reloadTimer = 0;

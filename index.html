@@ -463,49 +463,64 @@
             <input id="particleToggle" class="switch-input" type="checkbox" checked>
             <span class="switch"></span>
           </label>
-          <label class="setting-row">
-            <div><strong>性能优化</strong><span>降低渲染分辨率并精简特效与模糊效果，改善大窗口卡顿</span></div>
-            <input id="perfToggle" class="switch-input" type="checkbox">
-            <span class="switch"></span>
-          </label>
+          <div class="setting-row setting-row-quality">
+            <div><strong>画质设定</strong><span>调整渲染分辨率、粒子数量与特效细节</span></div>
+            <div id="qualityOptions" class="quality-options" role="group" aria-label="画质设定">
+              <button type="button" class="quality-option" data-quality="ultra" aria-pressed="false">极致</button>
+              <button type="button" class="quality-option" data-quality="high" aria-pressed="false">完美</button>
+              <button type="button" class="quality-option" data-quality="medium" aria-pressed="false">普通</button>
+              <button type="button" class="quality-option" data-quality="low" aria-pressed="false">流畅</button>
+              <button type="button" class="quality-option" data-quality="minimal" aria-pressed="false">极低</button>
+            </div>
+          </div>
           <div class="settings-dev">
             <div class="settings-dev-head">
               <div>
                 <h3>开发人员选项</h3>
                 <p>仅用于测试与调试，开启后立即对当前战局生效</p>
               </div>
-              <span class="dev-chip">DEV</span>
+              <div class="settings-dev-tools">
+                <span class="dev-chip">DEV</span>
+                <button id="devCollapseBtn" class="dev-collapse-btn" type="button" aria-expanded="true" aria-controls="devOptions" aria-label="折叠开发人员选项">
+                  <span class="dev-collapse-label">折叠</span>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg>
+                </button>
+              </div>
             </div>
-            <label class="setting-row setting-row-dev">
-              <div><strong>无限资金</strong><span>战地资金始终保持充足，可随意购买装备</span></div>
-              <input id="devCashToggle" class="switch-input" type="checkbox">
-              <span class="switch"></span>
-            </label>
-            <label class="setting-row setting-row-dev">
-              <div><strong>无限经验</strong><span>战斗经验始终保持充足，可随意强化技能</span></div>
-              <input id="devXpToggle" class="switch-input" type="checkbox">
-              <span class="switch"></span>
-            </label>
-            <label class="setting-row setting-row-dev">
-              <div><strong>无限生命</strong><span>角色不会受到伤害，生命值始终保持全满</span></div>
-              <input id="devHpToggle" class="switch-input" type="checkbox">
-              <span class="switch"></span>
-            </label>
-            <label class="setting-row setting-row-dev">
-              <div><strong>无限护甲</strong><span>护甲不会消耗，始终保持上限</span></div>
-              <input id="devArmorToggle" class="switch-input" type="checkbox">
-              <span class="switch"></span>
-            </label>
-            <label class="setting-row setting-row-dev">
-              <div><strong>无技能冷却</strong><span>战术技能可连续释放，不进入冷却</span></div>
-              <input id="devSkillCdToggle" class="switch-input" type="checkbox">
-              <span class="switch"></span>
-            </label>
-            <label class="setting-row setting-row-dev">
-              <div><strong>终极技能无需击杀</strong><span>终极技能始终处于就绪状态，可直接释放</span></div>
-              <input id="devUltToggle" class="switch-input" type="checkbox">
-              <span class="switch"></span>
-            </label>
+            <div id="devOptions" class="dev-options">
+              <div class="dev-options-inner">
+                <label class="setting-row setting-row-dev">
+                  <div><strong>无限资金</strong><span>战地资金始终保持充足，可随意购买装备</span></div>
+                  <input id="devCashToggle" class="switch-input" type="checkbox">
+                  <span class="switch"></span>
+                </label>
+                <label class="setting-row setting-row-dev">
+                  <div><strong>无限经验</strong><span>战斗经验始终保持充足，可随意强化技能</span></div>
+                  <input id="devXpToggle" class="switch-input" type="checkbox">
+                  <span class="switch"></span>
+                </label>
+                <label class="setting-row setting-row-dev">
+                  <div><strong>无限生命</strong><span>角色不会受到伤害，生命值始终保持全满</span></div>
+                  <input id="devHpToggle" class="switch-input" type="checkbox">
+                  <span class="switch"></span>
+                </label>
+                <label class="setting-row setting-row-dev">
+                  <div><strong>无限护甲</strong><span>护甲不会消耗，始终保持上限</span></div>
+                  <input id="devArmorToggle" class="switch-input" type="checkbox">
+                  <span class="switch"></span>
+                </label>
+                <label class="setting-row setting-row-dev">
+                  <div><strong>无技能冷却</strong><span>战术技能可连续释放，不进入冷却</span></div>
+                  <input id="devSkillCdToggle" class="switch-input" type="checkbox">
+                  <span class="switch"></span>
+                </label>
+                <label class="setting-row setting-row-dev">
+                  <div><strong>终极技能无需击杀</strong><span>终极技能始终处于就绪状态，可直接释放</span></div>
+                  <input id="devUltToggle" class="switch-input" type="checkbox">
+                  <span class="switch"></span>
+                </label>
+              </div>
+            </div>
           </div>
           <div class="settings-controls">
             <h3>操作说明</h3>

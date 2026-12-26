@@ -124,13 +124,15 @@
     shakeToggle: $("shakeToggle"),
     damageToggle: $("damageToggle"),
     particleToggle: $("particleToggle"),
-    perfToggle: $("perfToggle"),
+    qualityOptions: $("qualityOptions"),
     devCashToggle: $("devCashToggle"),
     devXpToggle: $("devXpToggle"),
     devHpToggle: $("devHpToggle"),
     devArmorToggle: $("devArmorToggle"),
     devSkillCdToggle: $("devSkillCdToggle"),
     devUltToggle: $("devUltToggle"),
+    devCollapseBtn: $("devCollapseBtn"),
+    devOptions: $("devOptions"),
     resetRecordBtn: $("resetRecordBtn"),
     toastWrap: $("toastWrap"),
     screenFader: $("screenFader"),
@@ -316,6 +318,16 @@
     }
   }
 
+  const QUALITY_PRESETS = {
+    ultra: { label: "极致", dprCap: 2, scale: 1.25, maxPixels: 5120 * 2880, particleCap: 1400, ambient: [0.07, 0.22], simplified: false, stillBackdrop: false },
+    high: { label: "完美", dprCap: 2, scale: 1, maxPixels: 3840 * 2160, particleCap: 900, ambient: [0.12, 0.38], simplified: false, stillBackdrop: false },
+    medium: { label: "普通", dprCap: 1.5, scale: 1, maxPixels: 2560 * 1440, particleCap: 480, ambient: [0.2, 0.55], simplified: false, stillBackdrop: false },
+    low: { label: "流畅", dprCap: 1, scale: 0.72, maxPixels: 1920 * 1080, particleCap: 220, ambient: [0.35, 0.9], simplified: true, stillBackdrop: true },
+    minimal: { label: "极低", dprCap: 1, scale: 0.55, maxPixels: 1280 * 720, particleCap: 90, ambient: [0.6, 1.4], simplified: true, stillBackdrop: true }
+  };
+  const DEFAULT_QUALITY = "high";
+
+  const storedSettings = loadJSON(SETTINGS_KEY, {});
   const settings = Object.assign(
     {
       volume: 60,
@@ -323,7 +335,7 @@
       shake: true,
       damage: true,
       particles: true,
-      performance: false,
+      quality: DEFAULT_QUALITY,
       devCash: false,
       devXp: false,
       devHp: false,
@@ -331,8 +343,16 @@
       devSkillCd: false,
       devUlt: false
     },
-    loadJSON(SETTINGS_KEY, {})
+    storedSettings
   );
+  if (!QUALITY_PRESETS[settings.quality]) {
+    settings.quality = storedSettings && storedSettings.performance === true ? "low" : DEFAULT_QUALITY;
+  }
+  delete settings.performance;
+
+  function currentQuality() {
+    return QUALITY_PRESETS[settings.quality] || QUALITY_PRESETS[DEFAULT_QUALITY];
+  }
   let best = Object.assign({ wave: 0, kills: 0 }, loadJSON(BEST_KEY, {}));
 
   /* ---------------------------------------------------------
@@ -1178,9 +1198,9 @@
      --------------------------------------------------------- */
   function computeRenderScale() {
     const dpr = window.devicePixelRatio || 1;
-    if (!settings.performance) return Math.min(dpr, 2);
-    let scale = Math.min(dpr, 1) * 0.72;
-    const maxPixels = 1920 * 1080;
+    const q = currentQuality();
+    let scale = Math.min(dpr, q.dprCap) * q.scale;
+    const maxPixels = q.maxPixels;
     const pixels = W * H * scale * scale;
     if (pixels > maxPixels) scale *= Math.sqrt(maxPixels / pixels);
     return scale;
@@ -1205,7 +1225,9 @@
   }
 
   function applyPerfMode() {
-    document.body.classList.toggle("perf-mode", !!settings.performance);
+    const q = currentQuality();
+    document.body.classList.toggle("perf-mode", !!q.simplified);
+    document.body.dataset.quality = settings.quality;
     resizeCanvas();
   }
 
@@ -2338,7 +2360,7 @@
      --------------------------------------------------------- */
   function addParticle(sim, p) {
     if (!sim || !settings.particles) return;
-    const cap = settings.performance ? 220 : 900;
+    const cap = currentQuality().particleCap;
     if (sim.particles.length > cap) sim.particles.shift();
     sim.particles.push({
       x: p.x,
@@ -2442,7 +2464,8 @@
     if (settings.particles && !sim.demo) {
       sim.ambientTimer -= dt;
       if (sim.ambientTimer <= 0) {
-        sim.ambientTimer = settings.performance ? rand(0.35, 0.9) : rand(0.12, 0.38);
+        const ambient = currentQuality().ambient;
+        sim.ambientTimer = rand(ambient[0], ambient[1]);
         const offX = (W / 2 - sim.viewOffset.x) / VIEW_SCALE;
         const offY = (H / 2 - sim.viewOffset.y) / VIEW_SCALE;
         addParticle(sim, {
@@ -5091,7 +5114,7 @@
     }
 
     if (App.view === "menu" || App.view === "heroes") {
-      if (settings.performance) {
+      if (currentQuality().stillBackdrop) {
         // Perf mode: render the demo battlefield behind menu/hero screens once as a still frame.
         if (backdropDirty || perfBackdropView !== App.view) {
           backdropDirty = false;
@@ -5280,7 +5303,7 @@
   }
 
   function drawTerrain(sim) {
-    const perf = !!settings.performance;
+    const perf = currentQuality().simplified;
     ensureScreenGradients();
     ctx.fillStyle = baseGradient;
     ctx.fillRect(0, 0, W, H);
@@ -5428,7 +5451,7 @@
   }
 
   function drawZones(sim) {
-    const perf = !!settings.performance;
+    const perf = currentQuality().simplified;
     for (const z of sim.zones) {
       const lifeRatio = clamp(z.life / z.maxLife, 0, 1);
       if (z.type === "fire") {
@@ -6716,7 +6739,7 @@
     g.translate(e.x, e.y);
 
     if (e.burnTimer > 0) {
-      if (settings.performance) {
+      if (currentQuality().simplified) {
         g.fillStyle = "rgba(255, 132, 48, 0.2)";
         g.beginPath();
         g.arc(0, 0, r * 1.7, 0, TAU);
@@ -6959,7 +6982,7 @@
     }
 
     for (const b of sim.eBullets) {
-      if (settings.performance) {
+      if (currentQuality().simplified) {
         ctx.fillStyle = "rgba(190, 240, 110, 0.2)";
         ctx.beginPath();
         ctx.arc(b.x, b.y, 10, 0, TAU);
@@ -7130,7 +7153,7 @@
       ctx.translate(w.x0, w.y0);
       ctx.rotate(w.a);
       ctx.globalAlpha = alpha;
-      if (!settings.performance) {
+      if (!currentQuality().simplified) {
         const glow = ctx.createRadialGradient(w.dist, 0, 2, w.dist, 0, 44);
         glow.addColorStop(0, "rgba(200, 172, 255, 0.4)");
         glow.addColorStop(1, "rgba(200, 172, 255, 0)");
@@ -7466,7 +7489,7 @@
     const left = 46;
     const right = W - (IS_TOUCH ? 104 : 46);
     const font = '700 10px "Rajdhani", "Microsoft YaHei", sans-serif';
-    const perf = !!settings.performance;
+    const perf = currentQuality().simplified;
 
     ctx.save();
     ctx.textAlign = "center";
@@ -9485,13 +9508,15 @@
       ? `<span class="item-count-badge">MAX</span>`
       : `<span class="price xp"><i>XP</i>${cost}</span>`;
     const detail = def.detail ? def.detail(level) : "";
+    const cd = isUlt ? "" : `冷却 ${skillCooldown(hero, index, level).toFixed(1)} 秒`;
+    const detailLine = [detail, cd].filter(Boolean).join(" · ");
     return `
 <button class="shop-item${maxed ? " maxed" : ""}" style="--accent:${isUlt ? "#f4a63a" : hero.color}" data-buy="skill:${index}" ${can ? "" : "disabled"}>
   <div class="shop-item-top">
     <span class="shop-icon"><svg><use href="#${def.icon}"></use></svg></span>
     <div class="shop-item-info">
       <div class="shop-item-name"><strong>${def.name}</strong><em>${isUlt ? "ULTIMATE" : `LV.${level}`}</em></div>
-      <div class="shop-item-desc">${def.desc}<br>${detail}</div>
+      <div class="shop-item-desc">${def.desc}<br>${detailLine}</div>
     </div>
   </div>
   <div class="shop-stats"><span class="level-pips">${pips}</span><span>${isUlt ? "终极技能" : "战术技能"}</span></div>
@@ -9853,6 +9878,15 @@ ${codexDetailMarkup(current)}
     }
   }
 
+  function syncQualityUI() {
+    if (!el.qualityOptions) return;
+    el.qualityOptions.querySelectorAll("[data-quality]").forEach((btn) => {
+      const on = btn.dataset.quality === settings.quality;
+      btn.classList.toggle("active", on);
+      btn.setAttribute("aria-pressed", String(on));
+    });
+  }
+
   function syncSettingsUI() {
     el.volumeRange.value = String(settings.volume);
     el.volumeValue.textContent = `${settings.volume}%`;
@@ -9860,7 +9894,7 @@ ${codexDetailMarkup(current)}
     el.shakeToggle.checked = !!settings.shake;
     el.damageToggle.checked = !!settings.damage;
     el.particleToggle.checked = !!settings.particles;
-    el.perfToggle.checked = !!settings.performance;
+    syncQualityUI();
     for (const [key, id] of DEV_TOGGLES) {
       if (el[id]) el[id].checked = !!settings[key];
     }
@@ -10227,11 +10261,18 @@ ${codexDetailMarkup(current)}
       settings.particles = el.particleToggle.checked;
       saveSettings();
     });
-    el.perfToggle.addEventListener("change", () => {
-      settings.performance = el.perfToggle.checked;
-      saveSettings();
-      applyPerfMode();
-    });
+    if (el.qualityOptions) {
+      el.qualityOptions.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-quality]");
+        if (!btn || !QUALITY_PRESETS[btn.dataset.quality]) return;
+        if (settings.quality === btn.dataset.quality) return;
+        settings.quality = btn.dataset.quality;
+        saveSettings();
+        applyPerfMode();
+        syncQualityUI();
+        Sound.click();
+      });
+    }
     for (const [key, id] of DEV_TOGGLES) {
       const input = el[id];
       if (!input) continue;
@@ -10240,6 +10281,22 @@ ${codexDetailMarkup(current)}
         saveSettings();
         applyDevCheats(run);
         updateHud(true);
+      });
+    }
+    if (el.devCollapseBtn) {
+      el.devCollapseBtn.addEventListener("click", () => {
+        const section = el.devCollapseBtn.closest(".settings-dev");
+        if (!section) return;
+        const collapsed = section.classList.toggle("collapsed");
+        el.devCollapseBtn.setAttribute("aria-expanded", String(!collapsed));
+        el.devCollapseBtn.setAttribute("aria-label", collapsed ? "展开开发人员选项" : "折叠开发人员选项");
+        const label = el.devCollapseBtn.querySelector(".dev-collapse-label");
+        if (label) label.textContent = collapsed ? "展开" : "折叠";
+        if (el.devOptions) {
+          el.devOptions.inert = collapsed;
+          el.devOptions.setAttribute("aria-hidden", String(collapsed));
+        }
+        Sound.click();
       });
     }
     el.resetRecordBtn.addEventListener("click", () => {

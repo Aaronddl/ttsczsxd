@@ -283,7 +283,7 @@
 
   function skillUpgradeCost(index, level) {
     if (level >= 5) return Infinity;
-    return index === 2 ? 26 + (level - 1) * 28 : 18 + (level - 1) * 22;
+    return index === 2 ? 30 + (level - 1) * 35 : 20 + (level - 1) * 25;
   }
 
   function ultCostFor(hero, level) {

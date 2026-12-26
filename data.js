@@ -284,7 +284,7 @@
       pellets: 1,
       bulletSpeed: 2600,
       range: 1500,
-      pierce: 3,
+      pierce: 4,
       knock: 42,
       auto: true,
       gunLength: 46,
@@ -319,6 +319,34 @@
       desc: "压倒性的持续火力。弹雨所过之处只剩扬尘与残骸。",
       stats: { 伤害: 15, 射速: "23/s", 弹匣: 150, 精度: "低" }
     },
+    awp: {
+      id: "awp",
+      name: "AWP",
+      fullName: "AWP 狙击步枪",
+      icon: "i-awp",
+      price: 3000,
+      damage: 200,
+      fireRate: 1.25,
+      boltTime: 1.25,
+      mag: 5,
+      reserve: 30,
+      reload: 3.2,
+      spread: 0,
+      hipSpread: 0.42,
+      scopeTime: 0.8,
+      pellets: 1,
+      bulletSpeed: 3000,
+      range: 1800,
+      pierce: 4,
+      knock: 62,
+      auto: false,
+      gunLength: 50,
+      recoil: 0.06,
+      shake: 3.2,
+      accent: "#e2705a",
+      desc: "重型栓动狙击步枪，单发伤害 200。右键开镜（0.8 秒），开镜后弹道零偏离，腰射散布极大；弹头可贯穿 4 个目标；每次射击后需拉栓 1.25 秒，换弹 3.2 秒。",
+      stats: { 伤害: 200, 穿透: "4 目标", 拉栓: "1.25s", 弹匣: 5, 精度: "开镜零偏离" }
+    },
     annihgun: {
       id: "annihgun",
       name: "湮灭",
@@ -346,7 +374,7 @@
     }
   };
 
-  const WEAPON_ORDER = ["pistol", "smg", "shotgun", "rifle", "sniper", "minigun"];
+  const WEAPON_ORDER = ["pistol", "smg", "shotgun", "rifle", "sniper", "minigun", "awp"];
 
   const ITEMS = {
     frag: {

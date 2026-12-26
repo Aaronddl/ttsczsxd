@@ -15,6 +15,8 @@
     <symbol id="i-shotgun" viewBox="0 0 24 24"><path d="M2.5 10.5H15l1.8 2h4.7v2h-8L11 18H7.5l2.3-3.5H2.5z"/><path d="M8 10.5l-2.5-2H3"/></symbol>
     <symbol id="i-rifle" viewBox="0 0 24 24"><path d="M2 10h9l2 2h8.5v1.8h-4.3l-1 2.2H13l-.5 4H9.2l.4-4H7l-1 2H3.8l1.3-2H2z"/><path d="M7.5 10V7.5H11V10"/><path d="M14 12l1.5-3H18l-1 3"/></symbol>
     <symbol id="i-sniper" viewBox="0 0 24 24"><path d="M1.5 11h20v1.7H1.5z"/><path d="M6 11l-2-2.5H2V11"/><path d="M14 11v2.8h-3V11"/><path d="M9 8.2h6v1.7H9z"/><path d="M8 14h3l-1 5H8z"/></symbol>
+    <symbol id="i-awp" viewBox="0 0 24 24"><path d="M1.5 11.4h20.5v1.5H1.5z"/><path d="M6 11.4l-2-2.2H2v2.2"/><path d="M8.6 8.2h7.6v1.5H8.6z"/><path d="M9.8 8.2V7h1.3v1.2M13.6 8.2V7H15v1.2"/><path d="M14.4 13.2l2.6 1.3"/><circle cx="17.8" cy="14.8" r="1"/><path d="M10.4 12.9h3.2l-.8 5.2h-2.1z"/><path d="M18.2 11.4v1.8"/></symbol>
+    <symbol id="i-scope" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.2"/><circle cx="12" cy="12" r="5"/><path d="M12 1.6v5.4M12 17v5.4M1.6 12H7M17 12h5.4"/><circle cx="12" cy="12" r="1"/></symbol>
     <symbol id="i-minigun" viewBox="0 0 24 24"><path d="M6.5 8h7l3 3h4.5v2h-4.2l-1 3H9.5l1-3h-3L5 18H2.5l3-5H3v-2h3.5z"/><circle cx="8.5" cy="10.3" r=".8"/><circle cx="11.5" cy="10.3" r=".8"/><circle cx="14.5" cy="10.3" r=".8"/></symbol>
     <symbol id="i-grenade" viewBox="0 0 24 24"><path d="M9.5 5h5v2h-5z"/><path d="M8.5 8.5h7l1.2 3.2a5.8 5.8 0 1 1-9.4 0z"/><path d="M12 3v2"/><path d="M12 3.5l3-1"/><path d="M7.5 13h9"/></symbol>
     <symbol id="i-molotov" viewBox="0 0 24 24"><path d="M10 3h3v4l2.5 4.2c1.2 2 .4 4.8-1.8 5.9v2H9.3v-2c-2.2-1.1-3-3.9-1.8-5.9L10 7z"/><path d="M12.5 3V1.7"/><path d="M14.8 3.2c1.7.3 2.7 1.4 2.5 3"/><path d="M11 10.8c.9 1 .8 2.2-.2 3.1"/></symbol>
@@ -158,6 +160,10 @@
         <svg><use href="#i-swap"></use></svg>
         <span class="tbtn-name">换枪</span>
       </button>
+      <button id="tbtnScope" class="tbtn tbtn-small tbtn-scope hidden" type="button" aria-label="开镜">
+        <svg><use href="#i-scope"></use></svg>
+        <span class="tbtn-name">开镜</span>
+      </button>
 
       <div id="touchItems" class="touch-items"></div>
 
@@ -229,7 +235,7 @@
           <div class="menu-hotkeys">
             <div><span>WASD</span>移动</div>
             <div><span>鼠标</span>瞄准 / 射击</div>
-            <div><span>1 · 2</span>战术技能</div>
+            <div><span>Shift · E</span>战术技能</div>
             <div><span>Q</span>终极技能</div>
             <div><span>滚轮 / Tab</span>切换武器</div>
           </div>
@@ -453,6 +459,50 @@
             <input id="particleToggle" class="switch-input" type="checkbox" checked>
             <span class="switch"></span>
           </label>
+          <label class="setting-row">
+            <div><strong>性能优化</strong><span>降低渲染分辨率并精简特效与模糊效果，改善大窗口卡顿</span></div>
+            <input id="perfToggle" class="switch-input" type="checkbox">
+            <span class="switch"></span>
+          </label>
+          <div class="settings-dev">
+            <div class="settings-dev-head">
+              <div>
+                <h3>开发人员选项</h3>
+                <p>仅用于测试与调试，开启后立即对当前战局生效</p>
+              </div>
+              <span class="dev-chip">DEV</span>
+            </div>
+            <label class="setting-row setting-row-dev">
+              <div><strong>无限资金</strong><span>战地资金始终保持充足，可随意购买装备</span></div>
+              <input id="devCashToggle" class="switch-input" type="checkbox">
+              <span class="switch"></span>
+            </label>
+            <label class="setting-row setting-row-dev">
+              <div><strong>无限经验</strong><span>战斗经验始终保持充足，可随意强化技能</span></div>
+              <input id="devXpToggle" class="switch-input" type="checkbox">
+              <span class="switch"></span>
+            </label>
+            <label class="setting-row setting-row-dev">
+              <div><strong>无限生命</strong><span>角色不会受到伤害，生命值始终保持全满</span></div>
+              <input id="devHpToggle" class="switch-input" type="checkbox">
+              <span class="switch"></span>
+            </label>
+            <label class="setting-row setting-row-dev">
+              <div><strong>无限护甲</strong><span>护甲不会消耗，始终保持上限</span></div>
+              <input id="devArmorToggle" class="switch-input" type="checkbox">
+              <span class="switch"></span>
+            </label>
+            <label class="setting-row setting-row-dev">
+              <div><strong>无技能冷却</strong><span>战术技能可连续释放，不进入冷却</span></div>
+              <input id="devSkillCdToggle" class="switch-input" type="checkbox">
+              <span class="switch"></span>
+            </label>
+            <label class="setting-row setting-row-dev">
+              <div><strong>终极技能无需击杀</strong><span>终极技能始终处于就绪状态，可直接释放</span></div>
+              <input id="devUltToggle" class="switch-input" type="checkbox">
+              <span class="switch"></span>
+            </label>
+          </div>
           <div class="settings-controls">
             <h3>操作说明</h3>
             <div class="control-grid desktop-controls">
@@ -460,7 +510,8 @@
               <span><kbd>鼠标左键</kbd>射击</span>
               <span><kbd>R</kbd>装填</span>
               <span><kbd>Tab / 滚轮</kbd>切换武器</span>
-              <span><kbd>1 / 2</kbd>战术技能</span>
+              <span><kbd>鼠标右键</kbd>AWP 开镜 / 关镜</span>
+              <span><kbd>Shift / E</kbd>战术技能</span>
               <span><kbd>Q</kbd>终极技能</span>
               <span><kbd>3 / 4 / 5 / 6</kbd>战术道具</span>
               <span><kbd>Esc</kbd>暂停</span>
@@ -472,6 +523,7 @@
               <span><kbd>Q 按钮</kbd>终极技能</span>
               <span><kbd>道具按钮</kbd>投掷战术道具</span>
               <span><kbd>装填 / 换枪</kbd>弹药与武器切换</span>
+              <span><kbd>开镜按钮</kbd>AWP 开镜 / 关镜</span>
             </div>
           </div>
           <div class="settings-footer">
@@ -523,8 +575,8 @@
         </header>
         <nav id="codexTabs" class="codex-tabs">
           <button class="active" data-codex-tab="heroes">干员</button>
-          <button data-codex-tab="weapons">军械库</button>
-          <button data-codex-tab="zombies">感染体</button>
+          <button data-codex-tab="weapons">枪械</button>
+          <button data-codex-tab="zombies">敌人</button>
           <button data-codex-tab="items">战术道具</button>
         </nav>
         <div id="codexBody" class="codex-body"></div>

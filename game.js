@@ -124,6 +124,13 @@
     shakeToggle: $("shakeToggle"),
     damageToggle: $("damageToggle"),
     particleToggle: $("particleToggle"),
+    perfToggle: $("perfToggle"),
+    devCashToggle: $("devCashToggle"),
+    devXpToggle: $("devXpToggle"),
+    devHpToggle: $("devHpToggle"),
+    devArmorToggle: $("devArmorToggle"),
+    devSkillCdToggle: $("devSkillCdToggle"),
+    devUltToggle: $("devUltToggle"),
     resetRecordBtn: $("resetRecordBtn"),
     toastWrap: $("toastWrap"),
     screenFader: $("screenFader"),
@@ -140,6 +147,7 @@
     touchReloadBar: $("touchReloadBar"),
     tbtnReload: $("tbtnReload"),
     tbtnSwitch: $("tbtnSwitch"),
+    tbtnScope: $("tbtnScope"),
     tbtnPause: $("tbtnPause")
   };
 
@@ -158,6 +166,8 @@
 
   let run = null;
   let demo = null;
+  let backdropDirty = true;
+  let perfBackdropView = "";
   let W = 1;
   let H = 1;
   let DPR = 1;
@@ -168,6 +178,7 @@
   const BLACK_SHIELD_R = 70;
 
   const ANNIH_GUN_ID = "annihgun";
+  const AWP_ID = "awp";
   const GRAV_CORE_LIFE = 5;
   const GRAV_CORE_PULL_R = 265;
   const GRAV_CORE_DAMAGE = 25;
@@ -178,6 +189,7 @@
   const ANNIH_PULL_TIME = 0.32;
   const ANNIH_BLAST_R = 160;
   const ANNIH_BLAST_DAMAGE = 200;
+  const DEV_RESOURCE_CAP = 999999;
 
   const IS_TOUCH = (() => {
     try {
@@ -287,7 +299,20 @@
   }
 
   const settings = Object.assign(
-    { volume: 60, music: true, shake: true, damage: true, particles: true },
+    {
+      volume: 60,
+      music: true,
+      shake: true,
+      damage: true,
+      particles: true,
+      performance: false,
+      devCash: false,
+      devXp: false,
+      devHp: false,
+      devArmor: false,
+      devSkillCd: false,
+      devUlt: false
+    },
     loadJSON(SETTINGS_KEY, {})
   );
   let best = Object.assign({ wave: 0, kills: 0 }, loadJSON(BEST_KEY, {}));
@@ -707,6 +732,15 @@
           tone(2300 * vary, 0.1, "sine", 0.06, 0, 560);
           noise(0.28, 680, 0.038, "bandpass", 0.17, 320);
           break;
+        case "awp":
+          noise(0.085, 1020 * vary, 0.34, "bandpass", 0, 300, 0.7);
+          noise(0.9, 230, 0.17, "lowpass", 0.03);
+          noise(0.58, 2500, 0.065, "highpass", 0.015);
+          tone(62 * vary, 0.36, "square", 0.21, 0, 17);
+          tone(44, 0.64, "sine", 0.17, 0.05, 22);
+          tone(1850 * vary, 0.13, "sine", 0.075, 0, 400);
+          noise(0.44, 540, 0.046, "bandpass", 0.2, 210);
+          break;
         case "minigun":
           noise(0.032, 1650 * vary, 0.15, "bandpass", 0, 1150, 1.0);
           tone(138 * vary, 0.032, "square", 0.1, 0, 68);
@@ -758,6 +792,33 @@
         tone(120, 0.14, "square", 0.03, 0.09, 82);
       },
       shoot,
+      bolt() {
+        if (!started) return;
+        if (audio.state === "suspended") audio.resume().catch(() => {});
+        const t0 = audio.currentTime + 0.24;
+        metalClick(t0, 1250, 0.1, 0.05, 1.1);
+        noiseAt(0.13, 760, 0.08, "bandpass", t0 + 0.07, sfxBus, 0.9, 320);
+        metalClick(t0 + 0.44, 900, 0.105, 0.055, 1.0);
+        noiseAt(0.16, 680, 0.085, "bandpass", t0 + 0.54, sfxBus, 0.9, 1250);
+        metalClick(t0 + 0.78, 1500, 0.1, 0.05, 1.1);
+        metalClick(t0 + 0.96, 1120, 0.09, 0.045, 1.2);
+      },
+      scopeIn() {
+        if (!started) return;
+        tone(320, 0.16, "sine", 0.03, 0, 520);
+        noise(0.05, 2400, 0.03, "bandpass", 0.01);
+      },
+      scopeOut() {
+        if (!started) return;
+        tone(520, 0.14, "sine", 0.028, 0, 300);
+        noise(0.04, 2000, 0.026, "bandpass", 0.01);
+      },
+      scopeReady() {
+        if (!started) return;
+        tone(880, 0.08, "sine", 0.035);
+        tone(1320, 0.12, "sine", 0.028, 0.07);
+        noise(0.03, 3000, 0.022, "bandpass", 0.02);
+      },
       empty() {
         if (!started) return;
         tone(94, 0.04, "square", 0.022, 0, 62);
@@ -815,6 +876,17 @@
           noiseAt(0.2, 520, 0.1, "bandpass", t0 + 1.55, sfxBus, 0.95, 1200);
           metalClick(t0 + 1.72, 760, 0.13, 0.06, 1.1);
           toneAt(96, 0.09, "square", 0.055, t0 + 1.73, 60, sfxBus, 0.003);
+        } else if (id === "awp") {
+          metalClick(t0 + 0.06, 900, 0.11, 0.055, 1.0);
+          noiseAt(0.14, 700, 0.08, "bandpass", t0 + 0.14, sfxBus, 0.9, 300);
+          metalClick(t0 + 1.15, 980, 0.12, 0.055);
+          toneAt(140, 0.07, "square", 0.05, t0 + 1.16, 86, sfxBus, 0.003);
+          noiseAt(0.16, 620, 0.085, "bandpass", t0 + 1.55, sfxBus, 0.9, 1200);
+          metalClick(t0 + 2.05, 1200, 0.11, 0.05);
+          toneAt(120, 0.08, "square", 0.05, t0 + 2.06, 72, sfxBus, 0.003);
+          metalClick(t0 + 2.6, 1650, 0.1, 0.045);
+          noiseAt(0.22, 520, 0.08, "bandpass", t0 + 2.86, sfxBus, 0.9, 1400);
+          metalClick(t0 + 3.06, 1050, 0.1, 0.045);
         } else if (id === "minigun") {
           metalClick(t0 + 0.04, 780, 0.12, 0.06, 0.9);
           for (let i = 0; i < 6; i++) {
@@ -1067,21 +1139,37 @@
   /* ---------------------------------------------------------
      Canvas setup
      --------------------------------------------------------- */
+  function computeRenderScale() {
+    const dpr = window.devicePixelRatio || 1;
+    if (!settings.performance) return Math.min(dpr, 2);
+    let scale = Math.min(dpr, 1) * 0.72;
+    const maxPixels = 1920 * 1080;
+    const pixels = W * H * scale * scale;
+    if (pixels > maxPixels) scale *= Math.sqrt(maxPixels / pixels);
+    return scale;
+  }
+
   function resizeCanvas() {
     W = window.innerWidth;
     H = window.innerHeight;
-    DPR = Math.min(window.devicePixelRatio || 1, 2);
-    VIEW_SCALE = IS_TOUCH ? clamp(Math.min(W, H) / 640, 0.58, 1) : 1;
+    DPR = computeRenderScale();
+    VIEW_SCALE = IS_TOUCH ? clamp(Math.min(W, H) / 640, 0.58, 1) : clamp(Math.min(W, H) / 1080, 0.5, 2);
     canvas.width = Math.max(1, Math.floor(W * DPR));
     canvas.height = Math.max(1, Math.floor(H * DPR));
     canvas.style.width = `${W}px`;
     canvas.style.height = `${H}px`;
+    backdropDirty = true;
     if (demo) {
       demo.viewOffset.x = W > 900 ? Math.min(W * 0.15, 250) : 0;
       demo.viewOffset.y = W > 900 ? -18 : 0;
     }
     refreshCacti(demo);
     refreshCacti(run && run.sim);
+  }
+
+  function applyPerfMode() {
+    document.body.classList.toggle("perf-mode", !!settings.performance);
+    resizeCanvas();
   }
 
   function makeSandPattern() {
@@ -1230,6 +1318,9 @@
       fireCooldown: 0,
       reloadTimer: 0,
       reloadDuration: 0,
+      scopeState: 0,
+      scopeTimer: 0,
+      boltTimer: 0,
       bloom: 0,
       skillLevels: [1, 1, 1],
       skillCooldowns: [0, 0],
@@ -1447,6 +1538,8 @@
     p.repairing = false;
     p.droneTimer = 0;
     p.laserTimer = 0;
+    cancelScope(p);
+    p.boltTimer = 0;
 
     el.hudPrep.classList.add("hidden");
     el.prepOverlay.classList.add("hidden");
@@ -1524,6 +1617,8 @@
   function refillAmmo(sim) {
     const p = sim.player;
     p.reloadTimer = 0;
+    p.boltTimer = 0;
+    cancelScope(p);
     for (const id of Object.keys(p.weaponStates)) {
       const w = WEAPONS[id];
       if (!w || id === ANNIH_GUN_ID) continue;
@@ -1723,6 +1818,7 @@
     p.repairing = false;
     p.droneTimer = 0;
     p.laserTimer = 0;
+    cancelScope(p);
     disposeUltWeapon(run.sim, true);
     run.sim.cores = [];
     run.sim.annihBlasts = [];
@@ -1922,6 +2018,7 @@
   function damagePlayer(sim, amount, source) {
     const p = sim.player;
     if (p.dead) return;
+    if (!sim.demo && settings.devHp) return;
     if (p.blackShieldTimer > 0) {
       const a = source && source.x !== undefined ? Math.atan2(source.y - p.y, source.x - p.x) : rand(0, TAU);
       addRing(sim, p.x + Math.cos(a) * BLACK_SHIELD_R, p.y + Math.sin(a) * BLACK_SHIELD_R, "rgba(167, 139, 250, 0.55)", 26, 0.28, 2);
@@ -1961,7 +2058,7 @@
 
     if (dmg > 0 && p.armor > 0) {
       const absorbed = Math.min(p.armor, dmg * 0.68);
-      p.armor -= absorbed;
+      if (!(settings.devArmor && !sim.demo)) p.armor -= absorbed;
       dmg -= absorbed;
     }
     if (dmg > 0) p.hp -= dmg;
@@ -2200,7 +2297,8 @@
      --------------------------------------------------------- */
   function addParticle(sim, p) {
     if (!sim || !settings.particles) return;
-    if (sim.particles.length > 900) sim.particles.shift();
+    const cap = settings.performance ? 220 : 900;
+    if (sim.particles.length > cap) sim.particles.shift();
     sim.particles.push({
       x: p.x,
       y: p.y,
@@ -2303,7 +2401,7 @@
     if (settings.particles && !sim.demo) {
       sim.ambientTimer -= dt;
       if (sim.ambientTimer <= 0) {
-        sim.ambientTimer = rand(0.12, 0.38);
+        sim.ambientTimer = settings.performance ? rand(0.35, 0.9) : rand(0.12, 0.38);
         const offX = (W / 2 - sim.viewOffset.x) / VIEW_SCALE;
         const offY = (H / 2 - sim.viewOffset.y) / VIEW_SCALE;
         addParticle(sim, {
@@ -2352,6 +2450,29 @@
     return p ? WEAPONS[p.weaponId] : WEAPONS.pistol;
   }
 
+  function cancelScope(p) {
+    p.scopeState = 0;
+    p.scopeTimer = 0;
+  }
+
+  function toggleScope(sim) {
+    if (!sim || sim.demo) return;
+    const p = sim.player;
+    if (!p || p.dead) return;
+    if (!run || run.phase !== "combat" || run.paused || App.modal || App.view !== "run" || App.transitioning) return;
+    if (p.weaponId !== AWP_ID) return;
+    if (p.reloadTimer > 0 || p.repairing || p.laserTimer > 0) return;
+    if (p.scopeState === 0) {
+      p.scopeState = 1;
+      p.scopeTimer = 0;
+      Sound.scopeIn();
+    } else {
+      cancelScope(p);
+      Sound.scopeOut();
+    }
+    updateTouchHud();
+  }
+
   function startReload(sim) {
     const p = sim.player;
     if (p.reloadTimer > 0 || p.stormTimer > 0 || p.repairing || p.laserTimer > 0) return;
@@ -2359,6 +2480,7 @@
     const w = WEAPONS[p.weaponId];
     const ws = p.weaponStates[p.weaponId];
     if (!ws || ws.ammo >= w.mag || ws.reserve <= 0) return;
+    if (p.weaponId === AWP_ID) cancelScope(p);
     p.reloadDuration = Math.max(0.55, w.reload * sim.hero.reloadMult);
     p.reloadTimer = p.reloadDuration;
     Sound.reload(p.weaponId);
@@ -2422,6 +2544,9 @@
     if (!ws) return;
     const storm = p.stormTimer > 0;
     const annih = w.id === ANNIH_GUN_ID;
+    const awp = w.id === AWP_ID;
+    const scoped = awp && p.scopeState === 2;
+    if (awp && p.scopeState === 1) return;
 
     if (!storm && ws.ammo <= 0) {
       if (annih) {
@@ -2433,7 +2558,8 @@
       return;
     }
 
-    p.fireCooldown = w.fireRate * (storm ? 0.46 : 1);
+    p.fireCooldown = (awp ? w.boltTime : w.fireRate) * (storm ? 0.46 : 1);
+    if (awp) p.boltTimer = p.fireCooldown;
     if (!storm) ws.ammo--;
 
     const hero = sim.hero;
@@ -2442,7 +2568,11 @@
     const focusMult = focus ? 1 + 0.3 + focusLv * 0.08 : 1;
     const dmg = w.damage * focusMult * (storm ? 1.12 : 1);
     const pellets = w.pellets || 1;
-    const spreadBase = w.spread + p.bloom + (p.moving > 0.2 ? 0.012 : 0);
+    const spreadBase = awp
+      ? scoped
+        ? 0
+        : w.hipSpread + p.bloom + (p.moving > 0.2 ? 0.04 : 0)
+      : w.spread + p.bloom + (p.moving > 0.2 ? 0.012 : 0);
     const color = focus
       ? "#ffe0a0"
       : hero.id === "frost"
@@ -2466,11 +2596,12 @@
         vy: Math.sin(a) * w.bulletSpeed,
         speed: w.bulletSpeed,
         damage: dmg,
-        pierce: (w.pierce || 0) + (focus ? 1 : 0),
+        // data.pierce counts total targets a bullet can hit; the bullet engine tracks remaining extra hits
+        pierce: Math.max(0, (w.pierce || 0) - 1) + (focus ? 1 : 0),
         knock: w.knock || 0,
         life: w.range / w.bulletSpeed,
         maxLife: w.range / w.bulletSpeed,
-        width: w.id === "sniper" ? 2.6 : w.id === "shotgun" ? 1.4 : w.id === ANNIH_GUN_ID ? 2.4 : 1.8,
+        width: w.id === "sniper" || awp ? 2.8 : w.id === "shotgun" ? 1.4 : w.id === ANNIH_GUN_ID ? 2.4 : 1.8,
         color,
         annih: annih,
         hitIds: [],
@@ -2481,7 +2612,7 @@
 
     const muzzleX = p.x + Math.cos(p.angle) * (w.gunLength + 3);
     const muzzleY = p.y + Math.sin(p.angle) * (w.gunLength + 3);
-    addMuzzleFlash(sim, muzzleX, muzzleY, p.angle, w.id === "shotgun" || w.id === "sniper" || w.id === ANNIH_GUN_ID ? 1.45 : 1);
+    addMuzzleFlash(sim, muzzleX, muzzleY, p.angle, w.id === "shotgun" || w.id === "sniper" || awp || w.id === ANNIH_GUN_ID ? 1.45 : 1);
 
     for (let i = 0; i < 4; i++) {
       addParticle(sim, {
@@ -2518,6 +2649,7 @@
     addShake(sim, w.shake || 0.7);
     sim.stats.shots += pellets;
     Sound.shoot(w.id);
+    if (awp) Sound.bolt();
 
     if (annih) {
       if (ws.ammo <= 0) disposeUltWeapon(sim, false);
@@ -2542,6 +2674,7 @@
     p.reloadTimer = 0;
     p.fireCooldown = 0.2;
     p.bloom = 0;
+    cancelScope(p);
     refreshWeaponSlots();
     updateHud(true);
     Sound.switchWeapon();
@@ -3341,6 +3474,20 @@
     p.hitFlash = Math.max(0, p.hitFlash - dt);
     p.fireCooldown = Math.max(0, p.fireCooldown - dt);
     p.bloom *= Math.exp(-7 * dt);
+    p.boltTimer = Math.max(0, p.boltTimer - dt);
+    if (p.scopeState > 0) {
+      const cur = WEAPONS[p.weaponId];
+      if (!cur || cur.id !== AWP_ID || p.dead || p.repairing || p.laserTimer > 0) {
+        cancelScope(p);
+      } else if (p.scopeState === 1) {
+        const scopeTime = cur.scopeTime || 0.8;
+        p.scopeTimer = Math.min(scopeTime, p.scopeTimer + dt);
+        if (p.scopeTimer >= scopeTime) {
+          p.scopeState = 2;
+          Sound.scopeReady();
+        }
+      }
+    }
     p.skillCooldowns[0] = Math.max(0, p.skillCooldowns[0] - dt);
     p.skillCooldowns[1] = Math.max(0, p.skillCooldowns[1] - dt);
     p.focusTimer = Math.max(0, p.focusTimer - dt);
@@ -3510,6 +3657,11 @@
         p.reloadTimer = 0;
         finishReload(sim);
       }
+    }
+
+    if (!sim.demo && settings.devSkillCd) {
+      p.skillCooldowns[0] = 0;
+      p.skillCooldowns[1] = 0;
     }
   }
 
@@ -4450,8 +4602,20 @@
     }
 
     if (App.view === "menu" || App.view === "heroes") {
+      if (settings.performance) {
+        // Perf mode: render the demo battlefield behind menu/hero screens once as a still frame.
+        if (backdropDirty || perfBackdropView !== App.view) {
+          backdropDirty = false;
+          perfBackdropView = App.view;
+          render();
+        }
+        return;
+      }
+      perfBackdropView = "";
       if (demo) updateSimulation(demo, dt);
     } else if (run) {
+      perfBackdropView = "";
+      applyDevCheats(run);
       if (run.paused || App.modal === "settings") {
         // Frozen.
       } else if (run.phase === "combat") {
@@ -4616,6 +4780,7 @@
   }
 
   function drawTerrain(sim) {
+    const perf = !!settings.performance;
     ensureScreenGradients();
     ctx.fillStyle = baseGradient;
     ctx.fillRect(0, 0, W, H);
@@ -4651,71 +4816,75 @@
         ctx.beginPath();
         ctx.ellipse(0, 0, 120 + rng() * 160, 42 + rng() * 55, 0, 0, TAU);
         ctx.fill();
-        ctx.strokeStyle = "rgba(100, 72, 34, 0.055)";
-        ctx.lineWidth = 1.2;
-        for (let i = 0; i < 2; i++) {
-          ctx.beginPath();
-          ctx.ellipse(0, 0, 150 + rng() * 90, 55 + rng() * 30, 0.2, rng() * 0.8, rng() * 2 + 1.4);
-          ctx.stroke();
+        if (!perf) {
+          ctx.strokeStyle = "rgba(100, 72, 34, 0.055)";
+          ctx.lineWidth = 1.2;
+          for (let i = 0; i < 2; i++) {
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 150 + rng() * 90, 55 + rng() * 30, 0.2, rng() * 0.8, rng() * 2 + 1.4);
+            ctx.stroke();
+          }
         }
         ctx.restore();
       }
     }
 
-    const detailCell = 280;
-    const ox0 = Math.floor(B.left / detailCell);
-    const ox1 = Math.floor(B.right / detailCell);
-    const oy0 = Math.floor(B.top / detailCell);
-    const oy1 = Math.floor(B.bottom / detailCell);
-    for (let cx = ox0; cx <= ox1; cx++) {
-      for (let cy = oy0; cy <= oy1; cy++) {
-        const rng = mulberry32(hashInt(cx, cy, seed + 2311));
-        const x = (cx + 0.18 + rng() * 0.64) * detailCell;
-        const y = (cy + 0.18 + rng() * 0.64) * detailCell;
-        const roll = rng();
-        if (roll < 0.46) {
-          const n = 2 + Math.floor(rng() * 4);
-          for (let i = 0; i < n; i++) {
-            const rx = x + rng() * 70 - 35;
-            const ry = y + rng() * 60 - 30;
-            const rr = 1.2 + rng() * 3.6;
-            ctx.fillStyle = rng() > 0.5 ? "rgba(89, 68, 37, 0.28)" : "rgba(229, 206, 161, 0.22)";
-            ctx.beginPath();
-            ctx.ellipse(rx, ry, rr, rr * 0.72, rng() * TAU, 0, TAU);
-            ctx.fill();
-            ctx.fillStyle = "rgba(255, 239, 204, 0.12)";
-            ctx.beginPath();
-            ctx.arc(rx - rr * 0.24, ry - rr * 0.25, rr * 0.4, 0, TAU);
-            ctx.fill();
+    if (!perf) {
+      const detailCell = 280;
+      const ox0 = Math.floor(B.left / detailCell);
+      const ox1 = Math.floor(B.right / detailCell);
+      const oy0 = Math.floor(B.top / detailCell);
+      const oy1 = Math.floor(B.bottom / detailCell);
+      for (let cx = ox0; cx <= ox1; cx++) {
+        for (let cy = oy0; cy <= oy1; cy++) {
+          const rng = mulberry32(hashInt(cx, cy, seed + 2311));
+          const x = (cx + 0.18 + rng() * 0.64) * detailCell;
+          const y = (cy + 0.18 + rng() * 0.64) * detailCell;
+          const roll = rng();
+          if (roll < 0.46) {
+            const n = 2 + Math.floor(rng() * 4);
+            for (let i = 0; i < n; i++) {
+              const rx = x + rng() * 70 - 35;
+              const ry = y + rng() * 60 - 30;
+              const rr = 1.2 + rng() * 3.6;
+              ctx.fillStyle = rng() > 0.5 ? "rgba(89, 68, 37, 0.28)" : "rgba(229, 206, 161, 0.22)";
+              ctx.beginPath();
+              ctx.ellipse(rx, ry, rr, rr * 0.72, rng() * TAU, 0, TAU);
+              ctx.fill();
+              ctx.fillStyle = "rgba(255, 239, 204, 0.12)";
+              ctx.beginPath();
+              ctx.arc(rx - rr * 0.24, ry - rr * 0.25, rr * 0.4, 0, TAU);
+              ctx.fill();
+            }
+          } else if (roll < 0.72) {
+            const n = 3 + Math.floor(rng() * 5);
+            ctx.strokeStyle = "rgba(103, 90, 52, 0.22)";
+            ctx.lineWidth = 1;
+            for (let i = 0; i < n; i++) {
+              const a = -Math.PI / 2 + (rng() - 0.5) * 1.8;
+              const len = 5 + rng() * 12;
+              ctx.beginPath();
+              ctx.moveTo(x, y);
+              ctx.quadraticCurveTo(
+                x + Math.cos(a) * len * 0.5,
+                y + Math.sin(a) * len * 0.5,
+                x + Math.cos(a + 0.2) * len,
+                y + Math.sin(a + 0.2) * len
+              );
+              ctx.stroke();
+            }
           }
-        } else if (roll < 0.72) {
-          const n = 3 + Math.floor(rng() * 5);
-          ctx.strokeStyle = "rgba(103, 90, 52, 0.22)";
-          ctx.lineWidth = 1;
-          for (let i = 0; i < n; i++) {
-            const a = -Math.PI / 2 + (rng() - 0.5) * 1.8;
-            const len = 5 + rng() * 12;
+          if (rng() < 0.22) {
+            const cx2 = x + rng() * 160 - 80;
+            const cy2 = y + rng() * 150 - 75;
+            ctx.strokeStyle = "rgba(92, 66, 34, 0.045)";
+            ctx.lineWidth = 1;
             ctx.beginPath();
-            ctx.moveTo(x, y);
-            ctx.quadraticCurveTo(
-              x + Math.cos(a) * len * 0.5,
-              y + Math.sin(a) * len * 0.5,
-              x + Math.cos(a + 0.2) * len,
-              y + Math.sin(a + 0.2) * len
-            );
+            ctx.moveTo(cx2, cy2);
+            ctx.lineTo(cx2 + 18, cy2 + 26);
+            ctx.lineTo(cx2 + 12, cy2 + 55);
             ctx.stroke();
           }
-        }
-        if (rng() < 0.22) {
-          const cx2 = x + rng() * 160 - 80;
-          const cy2 = y + rng() * 150 - 75;
-          ctx.strokeStyle = "rgba(92, 66, 34, 0.045)";
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.moveTo(cx2, cy2);
-          ctx.lineTo(cx2 + 18, cy2 + 26);
-          ctx.lineTo(cx2 + 12, cy2 + 55);
-          ctx.stroke();
         }
       }
     }
@@ -4759,10 +4928,23 @@
   }
 
   function drawZones(sim) {
+    const perf = !!settings.performance;
     for (const z of sim.zones) {
       if (z.type !== "fire") continue;
       const lifeRatio = clamp(z.life / z.maxLife, 0, 1);
       const flicker = 0.88 + Math.sin(sim.time * 12 + z.phase) * 0.12;
+      if (perf) {
+        ctx.fillStyle = `rgba(240, 120, 40, ${0.2 * lifeRatio * flicker})`;
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, z.r, 0, TAU);
+        ctx.fill();
+        ctx.strokeStyle = `rgba(255, 146, 58, ${0.22 * lifeRatio})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, z.r * 0.86, 0, TAU);
+        ctx.stroke();
+        continue;
+      }
       const grad = ctx.createRadialGradient(z.x, z.y, 4, z.x, z.y, z.r);
       grad.addColorStop(0, `rgba(255, 185, 71, ${0.42 * lifeRatio * flicker})`);
       grad.addColorStop(0.55, `rgba(245, 108, 36, ${0.28 * lifeRatio})`);
@@ -5235,6 +5417,31 @@
       g.fill();
       g.fillStyle = accent;
       g.fillRect(12, -0.55, 24, 0.9);
+    } else if (weaponId === AWP_ID) {
+      g.fillStyle = "#38402c";
+      roundRectPath(g, 4, -4, 13, 8, 2.2);
+      g.fill();
+      g.fillStyle = "#2a2e22";
+      roundRectPath(g, 11, -3.2, L - 16, 6.4, 1.8);
+      g.fill();
+      g.fillStyle = "#171914";
+      roundRectPath(g, L - 12, -1.2, 13, 2.4, 0.8);
+      g.fill();
+      g.fillStyle = "#232820";
+      roundRectPath(g, 18, -6.6, 19, 4, 1.2);
+      g.fill();
+      g.fillStyle = "#9fb3a6";
+      g.fillRect(20, -5.6, 5, 1.8);
+      g.fillRect(29.5, -5.6, 4, 1.8);
+      g.fillStyle = "#3d3526";
+      roundRectPath(g, 15, 2.6, 5, 7.4, 1);
+      g.fill();
+      g.fillStyle = "#b8c2b2";
+      g.beginPath();
+      g.arc(29, 4.4, 1.8, 0, TAU);
+      g.fill();
+      g.fillStyle = accent;
+      g.fillRect(12, -0.6, L - 20, 1.1);
     } else if (weaponId === "minigun") {
       g.fillStyle = "#3f3b2a";
       g.beginPath();
@@ -5712,13 +5919,20 @@
     g.translate(e.x, e.y);
 
     if (e.burnTimer > 0) {
-      const glow = g.createRadialGradient(0, 0, 2, 0, 0, r * 1.7);
-      glow.addColorStop(0, "rgba(255, 146, 52, 0.38)");
-      glow.addColorStop(1, "rgba(255, 93, 29, 0)");
-      g.fillStyle = glow;
-      g.beginPath();
-      g.arc(0, 0, r * 1.7, 0, TAU);
-      g.fill();
+      if (settings.performance) {
+        g.fillStyle = "rgba(255, 132, 48, 0.2)";
+        g.beginPath();
+        g.arc(0, 0, r * 1.7, 0, TAU);
+        g.fill();
+      } else {
+        const glow = g.createRadialGradient(0, 0, 2, 0, 0, r * 1.7);
+        glow.addColorStop(0, "rgba(255, 146, 52, 0.38)");
+        glow.addColorStop(1, "rgba(255, 93, 29, 0)");
+        g.fillStyle = glow;
+        g.beginPath();
+        g.arc(0, 0, r * 1.7, 0, TAU);
+        g.fill();
+      }
     }
 
     g.rotate(e.angle);
@@ -5948,13 +6162,20 @@
     }
 
     for (const b of sim.eBullets) {
-      const glow = ctx.createRadialGradient(b.x, b.y, 1, b.x, b.y, 14);
-      glow.addColorStop(0, "rgba(210, 255, 128, 0.5)");
-      glow.addColorStop(1, "rgba(126, 190, 61, 0)");
-      ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.arc(b.x, b.y, 14, 0, TAU);
-      ctx.fill();
+      if (settings.performance) {
+        ctx.fillStyle = "rgba(190, 240, 110, 0.2)";
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, 10, 0, TAU);
+        ctx.fill();
+      } else {
+        const glow = ctx.createRadialGradient(b.x, b.y, 1, b.x, b.y, 14);
+        glow.addColorStop(0, "rgba(210, 255, 128, 0.5)");
+        glow.addColorStop(1, "rgba(126, 190, 61, 0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, 14, 0, TAU);
+        ctx.fill();
+      }
       ctx.fillStyle = b.color;
       ctx.beginPath();
       ctx.arc(b.x, b.y, b.r, 0, TAU);
@@ -6033,13 +6254,15 @@
       ctx.translate(w.x0, w.y0);
       ctx.rotate(w.a);
       ctx.globalAlpha = alpha;
-      const glow = ctx.createRadialGradient(w.dist, 0, 2, w.dist, 0, 44);
-      glow.addColorStop(0, "rgba(200, 172, 255, 0.4)");
-      glow.addColorStop(1, "rgba(200, 172, 255, 0)");
-      ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.arc(w.dist, 0, 44, 0, TAU);
-      ctx.fill();
+      if (!settings.performance) {
+        const glow = ctx.createRadialGradient(w.dist, 0, 2, w.dist, 0, 44);
+        glow.addColorStop(0, "rgba(200, 172, 255, 0.4)");
+        glow.addColorStop(1, "rgba(200, 172, 255, 0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(w.dist, 0, 44, 0, TAU);
+        ctx.fill();
+      }
       ctx.strokeStyle = "rgba(203, 178, 255, 0.9)";
       ctx.lineWidth = 6;
       ctx.beginPath();
@@ -6242,6 +6465,42 @@
     ctx.restore();
   }
 
+  function drawScopeAimLine(sim) {
+    const p = sim.player;
+    if (!p || p.dead || p.weaponId !== AWP_ID) return;
+    const scoped = p.scopeState === 2;
+    if (!scoped && p.scopeState !== 1) return;
+    const w = WEAPONS[AWP_ID];
+    const prog = scoped ? 1 : clamp(p.scopeTimer / (w.scopeTime || 0.8), 0, 1);
+    if (prog <= 0) return;
+    const sx = p.x + Math.cos(p.angle) * (w.gunLength - 4);
+    const sy = p.y + Math.sin(p.angle) * (w.gunLength - 4);
+    const len = w.range * 0.8 * prog;
+    const ex = sx + Math.cos(p.angle) * len;
+    const ey = sy + Math.sin(p.angle) * len;
+
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.globalCompositeOperation = "lighter";
+    ctx.strokeStyle = `rgba(255, 48, 36, ${0.1 + 0.2 * prog})`;
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+    ctx.strokeStyle = `rgba(255, 70, 54, ${0.3 + 0.65 * prog})`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+    ctx.fillStyle = `rgba(255, 96, 76, ${0.45 + 0.55 * prog})`;
+    ctx.beginPath();
+    ctx.arc(ex, ey, 2.6, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+
   function drawLaserBeam(sim) {
     const p = sim.player;
     if (!p || p.laserTimer <= 0 || p.dead) return;
@@ -6331,6 +6590,7 @@
     const left = 46;
     const right = W - (IS_TOUCH ? 104 : 46);
     const font = '700 10px "Rajdhani", "Microsoft YaHei", sans-serif';
+    const perf = !!settings.performance;
 
     ctx.save();
     ctx.textAlign = "center";
@@ -6347,7 +6607,7 @@
         const r = Math.max(16, e.r * VIEW_SCALE + 10);
         const L = Math.min(13, r * 0.6);
         ctx.shadowColor = e.boss ? "rgba(255, 96, 60, 0.7)" : "rgba(242, 180, 92, 0.6)";
-        ctx.shadowBlur = 9;
+        ctx.shadowBlur = perf ? 0 : 9;
         ctx.globalAlpha = pulse;
         ctx.strokeStyle = color;
         ctx.lineWidth = 2.4;
@@ -6405,7 +6665,7 @@
       ctx.rotate(ang);
       ctx.globalAlpha = pulse;
       ctx.shadowColor = e.boss ? "rgba(255, 96, 60, 0.8)" : "rgba(242, 180, 92, 0.7)";
-      ctx.shadowBlur = 8;
+      ctx.shadowBlur = perf ? 0 : 8;
       ctx.fillStyle = color;
       ctx.beginPath();
       ctx.moveTo(16, 0);
@@ -6451,6 +6711,7 @@
     drawDecoys(sim);
     drawCacti(sim);
     drawWorldActors(sim);
+    drawScopeAimLine(sim);
     drawCores(sim);
     drawDrone(sim);
     drawLaserBeam(sim);
@@ -6489,6 +6750,124 @@
     }
   }
 
+  function drawScopeReticle(sim, p, w, over) {
+    const R = 64;
+    const accent = over ? "#ff8b69" : "#ffffff";
+    ctx.save();
+    ctx.translate(mouse.x, mouse.y);
+
+    const lens = ctx.createRadialGradient(0, 0, R * 0.28, 0, 0, R);
+    lens.addColorStop(0, "rgba(8, 12, 12, 0.02)");
+    lens.addColorStop(0.72, "rgba(6, 10, 10, 0.1)");
+    lens.addColorStop(1, "rgba(2, 4, 4, 0.5)");
+    ctx.fillStyle = lens;
+    ctx.beginPath();
+    ctx.arc(0, 0, R, 0, TAU);
+    ctx.fill();
+
+    ctx.strokeStyle = "rgba(10, 12, 11, 0.95)";
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.arc(0, 0, R + 2.5, 0, TAU);
+    ctx.stroke();
+    ctx.strokeStyle = over ? "rgba(255, 139, 105, 0.85)" : "rgba(208, 222, 214, 0.6)";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(0, 0, R, 0, TAU);
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(255, 104, 82, 0.4)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(0, 0, R - 5, 0, TAU);
+    ctx.stroke();
+
+    const gap = 8;
+    ctx.lineCap = "butt";
+    ctx.globalAlpha = 0.5;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.6)";
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(-R + 3, 0);
+    ctx.lineTo(-gap, 0);
+    ctx.moveTo(gap, 0);
+    ctx.lineTo(R - 3, 0);
+    ctx.moveTo(0, -R + 3);
+    ctx.lineTo(0, -gap);
+    ctx.moveTo(0, gap);
+    ctx.lineTo(0, R - 3);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = "rgba(14, 18, 17, 0.95)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-R + 3, 0);
+    ctx.lineTo(-gap, 0);
+    ctx.moveTo(gap, 0);
+    ctx.lineTo(R - 3, 0);
+    ctx.moveTo(0, -R + 3);
+    ctx.lineTo(0, -gap);
+    ctx.moveTo(0, gap);
+    ctx.lineTo(0, R - 3);
+    ctx.stroke();
+
+    ctx.strokeStyle = "rgba(14, 18, 17, 0.95)";
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(-R + 3, 0);
+    ctx.lineTo(-R + 17, 0);
+    ctx.moveTo(R - 3, 0);
+    ctx.lineTo(R - 17, 0);
+    ctx.moveTo(0, -R + 3);
+    ctx.lineTo(0, -R + 17);
+    ctx.moveTo(0, R - 3);
+    ctx.lineTo(0, R - 17);
+    ctx.stroke();
+
+    ctx.strokeStyle = "rgba(16, 20, 19, 0.9)";
+    ctx.lineWidth = 1;
+    for (const d of [24, 38, 52]) {
+      ctx.beginPath();
+      ctx.moveTo(-d, -4);
+      ctx.lineTo(-d, 4);
+      ctx.moveTo(d, -4);
+      ctx.lineTo(d, 4);
+      ctx.moveTo(-4, -d);
+      ctx.lineTo(4, -d);
+      ctx.moveTo(-4, d);
+      ctx.lineTo(4, d);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.arc(0, 0, 1.7, 0, TAU);
+    ctx.fill();
+
+    if (p.boltTimer > 0) {
+      const total = w.boltTime || w.fireRate || 1;
+      const prog = clamp(1 - p.boltTimer / total, 0, 1);
+      ctx.strokeStyle = "rgba(255, 105, 84, 0.85)";
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.arc(0, 0, R + 8, -Math.PI / 2, -Math.PI / 2 + TAU * prog);
+      ctx.stroke();
+    }
+
+    if (sim.hitmark > 0) {
+      ctx.strokeStyle = "rgba(255, 232, 198, 0.95)";
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 4; i++) {
+        const a = Math.PI / 4 + (i / 4) * TAU;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * 9, Math.sin(a) * 9);
+        ctx.lineTo(Math.cos(a) * 13, Math.sin(a) * 13);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
   function drawCrosshair(sim) {
     if (IS_TOUCH) return;
     if (!run || App.view !== "run" || run.phase !== "combat" || run.paused || App.modal || App.transitioning) return;
@@ -6505,8 +6884,14 @@
       }
     }
 
-    const accent = over ? "#ff8b69" : w.accent;
-    const spread = 7 + p.bloom * 520 + (p.moving > 0.2 ? 2 : 0);
+    if (w.id === AWP_ID && p.scopeState === 2) {
+      drawScopeReticle(sim, p, w, over);
+      return;
+    }
+
+    const accent = over ? "#ff8b69" : "#ffffff";
+    let spread = 7 + p.bloom * 520 + (p.moving > 0.2 ? 2 : 0);
+    if (w.id === AWP_ID) spread = 8 + (w.hipSpread || 0.35) * 105 + p.bloom * 200 + (p.moving > 0.2 ? 3 : 0);
     ctx.save();
     ctx.translate(mouse.x, mouse.y);
     ctx.strokeStyle = accent;
@@ -6539,6 +6924,14 @@
     if (p.reloadTimer > 0) {
       const prog = 1 - p.reloadTimer / p.reloadDuration;
       ctx.strokeStyle = "rgba(244, 197, 108, 0.8)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, spread + 15, -Math.PI / 2, -Math.PI / 2 + TAU * prog);
+      ctx.stroke();
+    } else if (p.boltTimer > 0 && w.id === AWP_ID) {
+      const total = w.boltTime || 1;
+      const prog = clamp(1 - p.boltTimer / total, 0, 1);
+      ctx.strokeStyle = "rgba(255, 108, 86, 0.8)";
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(0, 0, spread + 15, -Math.PI / 2, -Math.PI / 2 + TAU * prog);
@@ -7470,7 +7863,7 @@
       .map(
         (s, i) => `
 <div class="skill-card ready" data-skill="${i}" style="--skill-color:${hero.color}" title="${s.name} · ${s.desc}">
-  <span class="skill-key">${i + 1}</span>
+  <span class="skill-key">${i === 0 ? "Shift" : "E"}</span>
   <span class="skill-icon"><svg><use href="#${s.icon}"></use></svg></span>
   <span class="skill-name">${s.name}</span>
   <span class="skill-sweep"></span>
@@ -7623,11 +8016,33 @@
     el.touchAmmoReserve.textContent = storm ? "∞" : String(ws.reserve);
 
     const reloading = p.reloadTimer > 0;
-    el.touchReloadBar.parentElement.classList.toggle("active", reloading);
+    const bolting = !reloading && p.boltTimer > 0 && w.id === AWP_ID;
+    const reloadWrap = el.touchReloadBar.parentElement;
+    reloadWrap.classList.toggle("active", reloading || bolting);
+    reloadWrap.classList.toggle("bolt", bolting);
     if (reloading) {
       el.touchReloadBar.style.width = `${clamp(1 - p.reloadTimer / p.reloadDuration, 0, 1) * 100}%`;
+    } else if (bolting) {
+      el.touchReloadBar.style.width = `${clamp(1 - p.boltTimer / (w.boltTime || 1), 0, 1) * 100}%`;
+    } else {
+      el.touchReloadBar.style.width = "0%";
     }
     el.tbtnReload.classList.toggle("active", reloading);
+
+    if (el.tbtnScope) {
+      const isAwp = w.id === AWP_ID;
+      el.tbtnScope.classList.toggle("hidden", !isAwp);
+      if (isAwp) {
+        const scoping = p.scopeState === 1;
+        const scoped = p.scopeState === 2;
+        el.tbtnScope.classList.toggle("active", scoping || scoped);
+        el.tbtnScope.classList.toggle("scoping", scoping);
+        const prog = scoped ? 1 : scoping ? clamp(p.scopeTimer / (w.scopeTime || 0.8), 0, 1) : 0;
+        el.tbtnScope.style.setProperty("--scope-p", prog.toFixed(3));
+        const label = el.tbtnScope.querySelector(".tbtn-name");
+        if (label) label.textContent = scoped ? "关镜" : scoping ? "开镜中" : "开镜";
+      }
+    }
   }
 
   function bindTouchStick(base, knob, onMove, onRelease) {
@@ -7806,9 +8221,13 @@
 
     if (p.reloadTimer > 0) {
       el.reloadTrack.classList.add("active");
+      el.reloadTrack.classList.remove("bolt");
       el.reloadBar.style.width = `${clamp(1 - p.reloadTimer / p.reloadDuration, 0, 1) * 100}%`;
+    } else if (p.boltTimer > 0 && w.id === AWP_ID) {
+      el.reloadTrack.classList.add("active", "bolt");
+      el.reloadBar.style.width = `${clamp(1 - p.boltTimer / (w.boltTime || 1), 0, 1) * 100}%`;
     } else {
-      el.reloadTrack.classList.remove("active");
+      el.reloadTrack.classList.remove("active", "bolt");
       el.reloadBar.style.width = "0%";
     }
 
@@ -8041,6 +8460,8 @@
         p.weaponId = id;
         p.reloadTimer = 0;
         p.fireCooldown = 0.25;
+        p.boltTimer = 0;
+        cancelScope(p);
         refreshWeaponSlots();
         addFeed(`购买并装备 <b>${w.fullName}</b>`);
         showToast(`已装备 ${w.fullName}`, "success");
@@ -8162,91 +8583,179 @@
   /* ---------------------------------------------------------
      Codex
      --------------------------------------------------------- */
+  const CODEX_TABS = {
+    heroes: "干员",
+    weapons: "枪械",
+    zombies: "敌人",
+    items: "战术道具"
+  };
+  const codexSelection = { heroes: null, weapons: null, zombies: null, items: null };
+
+  function buildCodexEntries(tab) {
+    if (tab === "heroes") {
+      return HEROES.map((h) => {
+        const skills = h.skills
+          .map((s) => `<div class="codex-skill"><svg><use href="#${s.icon}"></use></svg><span><b>${s.name}</b> · ${s.desc}</span></div>`)
+          .concat([`<div class="codex-skill"><svg><use href="#${h.ult.icon}"></use></svg><span><b>${h.ult.name}</b> · ${h.ult.desc}</span></div>`])
+          .join("");
+        return {
+          id: h.id,
+          name: h.name,
+          sub: h.codename,
+          icon: h.skills[0].icon,
+          color: h.color,
+          html: `
+    <h3>${h.name}<span>${h.en}</span></h3>
+    <div class="codex-tag">${h.codename} · ${h.role}</div>
+    <p>${h.intro}</p>
+    <div class="codex-skills">${skills}</div>
+    <div class="codex-meta"><span>生命 <b>${h.hp}</b></span><span>护甲 <b>${h.armor}</b></span><span>移速 <b>${h.speed}</b></span><span>终极需求 <b>${h.ultCost} → ${ultCostFor(h, 5)} 击杀</b></span><span>每级递减 <b>-${h.ultReduce || 0}</b></span></div>`
+        };
+      });
+    }
+    if (tab === "weapons") {
+      return WEAPON_ORDER.map((id) => {
+        const w = WEAPONS[id];
+        const stats = Object.entries(w.stats)
+          .map(([k, v]) => `<span>${k} <b>${v}</b></span>`)
+          .join("");
+        return {
+          id: w.id,
+          name: w.name,
+          sub: w.fullName.replace(w.name, "").trim() || w.fullName,
+          icon: w.icon,
+          color: w.accent,
+          html: `
+    <h3>${w.name}<span>${w.fullName.replace(w.name, "").trim() || w.fullName}</span></h3>
+    <div class="codex-tag">${w.price === 0 ? "制式武器" : `战地价格 $${w.price}`}</div>
+    <p>${w.desc}</p>
+    <div class="codex-meta">${stats}<span>弹速 <b>${Math.round(w.bulletSpeed / 10)}m/s</b></span><span>穿透 <b>${w.pierce}</b></span></div>`
+        };
+      });
+    }
+    if (tab === "zombies") {
+      return Object.keys(ZOMBIES).map((id) => {
+        const z = ZOMBIES[id];
+        const tag = z.boss ? "高危首领 · 每 5 波出现" : z.ranged ? "远程酸液 · 保持距离" : "近战感染体";
+        return {
+          id: z.id,
+          name: z.name,
+          sub: z.en,
+          icon: "i-skull",
+          color: z.color,
+          html: `
+    <h3>${z.name}<span>${z.en}</span></h3>
+    <div class="codex-tag">${tag}</div>
+    <p>${z.desc}</p>
+    <div class="codex-meta"><span>生命 <b>${z.hp}</b></span><span>移速 <b>${z.speed}</b></span><span>伤害 <b>${z.damage}</b></span><span>经验 <b>${z.xp}</b></span></div>`
+        };
+      });
+    }
+    return ITEM_ORDER.map((id) => {
+      const it = ITEMS[id];
+      return {
+        id: it.id,
+        name: it.name,
+        sub: `KEY ${it.key}`,
+        icon: it.icon,
+        color: it.color,
+        html: `
+    <h3>${it.name}<span>KEY ${it.key}</span></h3>
+    <div class="codex-tag">战术投掷物</div>
+    <p>${it.desc}</p>
+    <div class="codex-meta"><span>价格 <b>$${it.price}</b></span><span>携带上限 <b>${it.max}</b></span><span>${it.detail}</span></div>`
+      };
+    });
+  }
+
+  function codexDetailMarkup(entry) {
+    return `
+<div class="codex-detail" style="--entry-color:${entry.color}">
+  <div class="codex-detail-art">
+    <span class="codex-detail-icon"><svg><use href="#${entry.icon}"></use></svg></span>
+  </div>
+  <div class="codex-detail-copy">${entry.html}</div>
+</div>`;
+  }
+
   function renderCodex() {
     document.querySelectorAll("#codexTabs button").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.codexTab === App.codexTab);
     });
 
-    let entries = "";
-    if (App.codexTab === "heroes") {
-      entries = HEROES.map((h) => {
-        const skills = h.skills
-          .map((s) => `<div class="codex-skill"><svg><use href="#${s.icon}"></use></svg><span><b>${s.name}</b> · ${s.desc}</span></div>`)
-          .concat([`<div class="codex-skill"><svg><use href="#${h.ult.icon}"></use></svg><span><b>${h.ult.name}</b> · ${h.ult.desc}</span></div>`])
-          .join("");
-        return `
-<div class="codex-entry" style="--entry-color:${h.color}">
-  <div class="codex-entry-head">
-    <span class="codex-icon"><svg><use href="#${h.skills[0].icon}"></use></svg></span>
-    <div><h3>${h.name}<span>${h.en}</span></h3><div class="codex-tag">${h.codename} · ${h.role}</div></div>
-  </div>
-  <p>${h.intro}</p>
-  <div class="codex-skills">${skills}</div>
-  <div class="codex-meta"><span>生命 <b>${h.hp}</b></span><span>护甲 <b>${h.armor}</b></span><span>移速 <b>${h.speed}</b></span><span>终极需求 <b>${h.ultCost} → ${ultCostFor(h, 5)} 击杀</b></span><span>每级递减 <b>-${h.ultReduce || 0}</b></span></div>
-</div>`;
-      }).join("");
-    } else if (App.codexTab === "weapons") {
-      entries = WEAPON_ORDER.map((id) => {
-        const w = WEAPONS[id];
-        const stats = Object.entries(w.stats)
-          .map(([k, v]) => `<span>${k} <b>${v}</b></span>`)
-          .join("");
-        return `
-<div class="codex-entry" style="--entry-color:${w.accent}">
-  <div class="codex-entry-head">
-    <span class="codex-icon"><svg><use href="#${w.icon}"></use></svg></span>
-    <div><h3>${w.name}<span>${w.fullName}</span></h3><div class="codex-tag">${w.price === 0 ? "制式武器" : `战地价格 $${w.price}`}</div></div>
-  </div>
-  <p>${w.desc}</p>
-  <div class="codex-meta">${stats}<span>弹速 <b>${Math.round(w.bulletSpeed / 10)}m/s</b></span><span>穿透 <b>${w.pierce}</b></span></div>
-</div>`;
-      }).join("");
-    } else if (App.codexTab === "zombies") {
-      entries = Object.keys(ZOMBIES).map((id) => {
-        const z = ZOMBIES[id];
-        const tag = z.boss ? "高危首领 · 每 5 波出现" : z.ranged ? "远程酸液 · 保持距离" : "近战感染体";
-        return `
-<div class="codex-entry" style="--entry-color:${z.color}">
-  <div class="codex-entry-head">
-    <span class="codex-icon"><svg><use href="#i-skull"></use></svg></span>
-    <div><h3>${z.name}<span>${z.en}</span></h3><div class="codex-tag">${tag}</div></div>
-  </div>
-  <p>${z.desc}</p>
-  <div class="codex-meta"><span>生命 <b>${z.hp}</b></span><span>移速 <b>${z.speed}</b></span><span>伤害 <b>${z.damage}</b></span><span>经验 <b>${z.xp}</b></span></div>
-</div>`;
-      }).join("");
-    } else {
-      entries = ITEM_ORDER.map((id) => {
-        const it = ITEMS[id];
-        return `
-<div class="codex-entry" style="--entry-color:${it.color}">
-  <div class="codex-entry-head">
-    <span class="codex-icon"><svg><use href="#${it.icon}"></use></svg></span>
-    <div><h3>${it.name}<span>KEY ${it.key}</span></h3><div class="codex-tag">战术投掷物</div></div>
-  </div>
-  <p>${it.desc}</p>
-  <div class="codex-meta"><span>价格 <b>$${it.price}</b></span><span>携带上限 <b>${it.max}</b></span><span>${it.detail}</span></div>
-</div>`;
-      }).join("");
-    }
+    const tab = CODEX_TABS[App.codexTab] ? App.codexTab : "heroes";
+    const entries = buildCodexEntries(tab);
+    const remembered = codexSelection[tab];
+    const selectedId = entries.some((e) => e.id === remembered) ? remembered : entries[0].id;
+    codexSelection[tab] = selectedId;
+    const current = entries.find((e) => e.id === selectedId);
 
     el.codexBody.innerHTML = `
-<div class="codex-grid">${entries}</div>
-<div class="codex-controls">
-  <span><kbd>W A S D</kbd> 移动</span>
-  <span><kbd>鼠标左键</kbd> 射击</span>
-  <span><kbd>R</kbd> 装填</span>
-  <span><kbd>Tab / 滚轮</kbd> 切换武器</span>
-  <span><kbd>1 / 2</kbd> 战术技能</span>
-  <span><kbd>Q</kbd> 终极技能</span>
-  <span><kbd>3 / 4 / 5 / 6</kbd> 战术道具</span>
-  <span><kbd>Esc</kbd> 暂停</span>
+${codexDetailMarkup(current)}
+<div class="codex-strip-wrap">
+  <div class="codex-strip-head">
+    <span>${CODEX_TABS[tab]}条目</span>
+    <span>共 ${entries.length} 项 · 拖动滚动条左右浏览</span>
+  </div>
+  <div class="codex-strip" role="listbox" aria-label="${CODEX_TABS[tab]}列表">
+    ${entries
+      .map((e) => {
+        const on = e.id === selectedId;
+        return `<button type="button" class="codex-item${on ? " selected" : ""}" data-codex-id="${e.id}" style="--entry-color:${e.color}" role="option" aria-selected="${on}">
+      <svg><use href="#${e.icon}"></use></svg>
+      <b>${e.name}</b>
+      <span>${e.sub}</span>
+    </button>`;
+      })
+      .join("")}
+  </div>
 </div>`;
+  }
+
+  function selectCodexEntry(id) {
+    if (codexSelection[App.codexTab] === id) return;
+    const entry = buildCodexEntries(App.codexTab).find((e) => e.id === id);
+    if (!entry) return;
+    codexSelection[App.codexTab] = id;
+    const detail = el.codexBody.querySelector(".codex-detail");
+    if (detail) detail.outerHTML = codexDetailMarkup(entry);
+    el.codexBody.querySelectorAll(".codex-item").forEach((card) => {
+      const on = card.dataset.codexId === id;
+      card.classList.toggle("selected", on);
+      card.setAttribute("aria-selected", String(on));
+    });
   }
 
   /* ---------------------------------------------------------
      Modals and settings
      --------------------------------------------------------- */
+  const DEV_TOGGLES = [
+    ["devCash", "devCashToggle"],
+    ["devXp", "devXpToggle"],
+    ["devHp", "devHpToggle"],
+    ["devArmor", "devArmorToggle"],
+    ["devSkillCd", "devSkillCdToggle"],
+    ["devUlt", "devUltToggle"]
+  ];
+
+  function applyDevCheats(r) {
+    if (!r || !r.sim) return;
+    const p = r.sim.player;
+    if (!p || p.dead || r.phase === "dying" || r.phase === "dead") return;
+    if (settings.devCash && r.cash < DEV_RESOURCE_CAP) r.cash = DEV_RESOURCE_CAP;
+    if (settings.devXp && r.xp < DEV_RESOURCE_CAP) r.xp = DEV_RESOURCE_CAP;
+    if (settings.devHp) p.hp = p.maxHp;
+    if (settings.devArmor) p.armor = p.maxArmor;
+    if (settings.devSkillCd) {
+      p.skillCooldowns[0] = 0;
+      p.skillCooldowns[1] = 0;
+    }
+    if (settings.devUlt) {
+      const cost = ultCostFor(r.hero, p.skillLevels[2]);
+      if (p.ultCharge < cost) p.ultCharge = cost;
+    }
+  }
+
   function syncSettingsUI() {
     el.volumeRange.value = String(settings.volume);
     el.volumeValue.textContent = `${settings.volume}%`;
@@ -8254,6 +8763,10 @@
     el.shakeToggle.checked = !!settings.shake;
     el.damageToggle.checked = !!settings.damage;
     el.particleToggle.checked = !!settings.particles;
+    el.perfToggle.checked = !!settings.performance;
+    for (const [key, id] of DEV_TOGGLES) {
+      if (el[id]) el[id].checked = !!settings[key];
+    }
   }
 
   function openModal(name) {
@@ -8378,8 +8891,8 @@
       }
       if (e.repeat) return;
 
-      if (e.code === "Digit1") useSkill(0);
-      else if (e.code === "Digit2") useSkill(1);
+      if (e.code === "ShiftLeft" || e.code === "ShiftRight") useSkill(0);
+      else if (e.code === "KeyE") useSkill(1);
       else if (e.code === "KeyQ") useUltimate();
       else if (e.code === "Digit3") useItem("frag");
       else if (e.code === "Digit4") useItem("molotov");
@@ -8462,13 +8975,12 @@
     });
 
     canvas.addEventListener("pointerdown", (e) => {
-      if (e.button !== 0) return;
       Sound.init();
       mouse.x = e.clientX;
       mouse.y = e.clientY;
-      if (run && run.phase === "combat" && !run.paused && !App.modal && !App.transitioning) {
-        mouse.down = true;
-      }
+      if (!run || run.phase !== "combat" || run.paused || App.modal || App.transitioning) return;
+      if (e.button === 0) mouse.down = true;
+      else if (e.button === 2) toggleScope(run.sim);
     });
     canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
@@ -8530,6 +9042,8 @@
           if (run) startReload(run.sim);
         } else if (btn === el.tbtnSwitch) {
           if (run) switchWeapon(1);
+        } else if (btn === el.tbtnScope) {
+          if (run) toggleScope(run.sim);
         } else if (btn === el.tbtnPause) {
           pauseRun();
         }
@@ -8573,6 +9087,26 @@
       Sound.click();
     });
 
+    el.codexBody.addEventListener("click", (e) => {
+      const card = e.target.closest(".codex-item[data-codex-id]");
+      if (!card) return;
+      selectCodexEntry(card.dataset.codexId);
+      Sound.click();
+    });
+
+    el.codexBody.addEventListener(
+      "wheel",
+      (e) => {
+        const strip = e.target.closest(".codex-strip");
+        if (!strip) return;
+        if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+        if (strip.scrollWidth <= strip.clientWidth) return;
+        e.preventDefault();
+        strip.scrollLeft += e.deltaY;
+      },
+      { passive: false }
+    );
+
     el.volumeRange.addEventListener("input", () => {
       settings.volume = Number(el.volumeRange.value);
       el.volumeValue.textContent = `${settings.volume}%`;
@@ -8596,6 +9130,21 @@
       settings.particles = el.particleToggle.checked;
       saveSettings();
     });
+    el.perfToggle.addEventListener("change", () => {
+      settings.performance = el.perfToggle.checked;
+      saveSettings();
+      applyPerfMode();
+    });
+    for (const [key, id] of DEV_TOGGLES) {
+      const input = el[id];
+      if (!input) continue;
+      input.addEventListener("change", () => {
+        settings[key] = input.checked;
+        saveSettings();
+        applyDevCheats(run);
+        updateHud(true);
+      });
+    }
     el.resetRecordBtn.addEventListener("click", () => {
       if (window.confirm("确定清除最高纪录吗？")) {
         best = { wave: 0, kills: 0 };
@@ -8674,7 +9223,7 @@
      Boot
      --------------------------------------------------------- */
   function init() {
-    resizeCanvas();
+    applyPerfMode();
     sandPattern = makeSandPattern();
     buildHeroCards();
     selectHero(App.selectedHero);
